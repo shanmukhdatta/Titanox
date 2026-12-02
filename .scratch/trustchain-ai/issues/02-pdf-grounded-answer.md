@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Material Claims link to Source Regions; the Decision Record preserves the selected Source Version and Used Evidence.
-- [ ] An end-to-end behavior test covers this user flow.
+- [x] Material Claims link to Source Regions; the Decision Record preserves the selected Source Version and Used Evidence.
+- [x] An end-to-end behavior test covers this user flow.
+
+**Completed SHA:** 2e71ac246a7c0dcfd9d0c33bcd093c930baef4d0

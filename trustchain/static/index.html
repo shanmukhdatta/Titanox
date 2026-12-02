@@ -45,12 +45,25 @@
         <button type="submit">Start session</button>
       </form>
     </section>
+    <section class="card">
+      <h2>Source library</h2>
+      <form id="upload-form">
+        <label for="pdf-file">Upload a selectable-text PDF</label>
+        <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+        <button type="submit">Upload PDF</button>
+      </form>
+      <ul id="source-library"></ul>
+    </section>
     <section id="current-session" class="card" hidden>
       <h2>Session</h2>
       <p id="saved-question"></p>
-      <h3>Evidence needed</h3>
-      <p id="evidence-request"></p>
-      <p class="muted">This decision is pending. Add sources when source upload becomes available.</p>
+      <h3>Select sources for this answer</h3>
+      <div id="source-selection"></div>
+      <button id="answer-button" type="button">Answer from selected PDFs</button>
+      <h3>Answer</h3>
+      <p id="answer-text"></p>
+      <div id="citations"></div>
+      <p id="evidence-request" class="muted"></p>
     </section>
     <section class="card">
       <h2>Previous sessions</h2>
@@ -66,10 +79,33 @@
       return data;
     }
     function error(message = '') { $('error').textContent = message; }
+    let currentSession;
+    let availableSources = [];
     function showSession(session) {
+      currentSession = session;
       $('current-session').hidden = false;
       $('saved-question').textContent = session.question;
-      $('evidence-request').textContent = session.decision.request;
+      $('evidence-request').textContent = session.decision.request || '';
+      $('answer-text').textContent = session.decision.answer || '';
+      $('citations').replaceChildren();
+      for (const evidence of session.decision.used_evidence || []) {
+        const link = document.createElement('a');
+        link.href = evidence.viewer_url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = `Open ${evidence.page === 1 ? 'page 1' : 'page ' + evidence.page}: ${evidence.text}`;
+        $('citations').append(link);
+      }
+      $('source-selection').replaceChildren();
+      for (const source of availableSources) {
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = source.version_id;
+        checkbox.checked = session.selected_source_version_ids.includes(source.version_id);
+        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} pages)`));
+        $('source-selection').append(label);
+      }
       location.hash = session.id;
     }
     async function refresh() {
@@ -78,6 +114,14 @@
         $('auth').hidden = true;
         $('workspace').hidden = false;
         $('current-user').textContent = user.email;
+        const { sources } = await api('/api/sources');
+        availableSources = sources;
+        $('source-library').replaceChildren();
+        for (const source of sources) {
+          const item = document.createElement('li');
+          item.textContent = `${source.filename} — ${source.page_count} page(s), ready`;
+          $('source-library').append(item);
+        }
         const { sessions } = await api('/api/sessions');
         $('sessions').replaceChildren();
         for (const session of sessions) {
@@ -109,6 +153,31 @@
     }
     $('auth-form').addEventListener('submit', event => { event.preventDefault(); authenticate('/api/signin'); });
     $('signup').addEventListener('click', () => authenticate('/api/signup'));
+    $('upload-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      error();
+      try {
+        const file = $('pdf-file').files[0];
+        if (!file) return;
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (const byte of buffer) binary += String.fromCharCode(byte);
+        await api('/api/sources', { method: 'POST', body: JSON.stringify({
+          filename: file.name, content_base64: btoa(binary)
+        }) });
+        $('pdf-file').value = '';
+        await refresh();
+      } catch (e) { error(e.message); }
+    });
+    $('answer-button').addEventListener('click', async () => {
+      error();
+      try {
+        const selected = [...$('source-selection').querySelectorAll('input:checked')].map(input => input.value);
+        await api(`/api/sessions/${currentSession.id}/sources`, { method: 'POST', body: JSON.stringify({ source_version_ids: selected }) });
+        await api(`/api/sessions/${currentSession.id}/answer`, { method: 'POST', body: '{}' });
+        await refresh();
+      } catch (e) { error(e.message); }
+    });
     $('question-form').addEventListener('submit', async event => {
       event.preventDefault();
       error();
