@@ -23,9 +23,14 @@ image preserves the prior version; it does not add interpretation capability.
 
 ## Optional Groq candidate path
 
-Set a newly created `GROQ_API_KEY` in the server process environment to enable
-Groq's `qwen/qwen3.8-27b` text and image candidate path. Never put a key in a
-source file or browser request. The app sends the question and bounded selected
+Open the project-root `.env` file and paste a newly created key after
+`GROQ_API_KEY=`. The file is ignored by Git; `.env.example` shows the format.
+The app reads this file automatically, so no terminal `export` is needed.
+Do not use a key that was pasted into chat; revoke it and generate a new one.
+The default text model is `openai/gpt-oss-120b`, and the default vision model
+is `qwen/qwen3.8-27b`. You may change either model in `.env` if Groq supports
+it for the corresponding input type. Never put a key in a source file or
+browser request. The app sends the question and bounded selected
 passages or a selected image to Groq; the key stays on the server. For a
 factual text question the lexical search cannot answer, a Groq-selected
 passage is shown only when it matches a complete stored Source Region. It

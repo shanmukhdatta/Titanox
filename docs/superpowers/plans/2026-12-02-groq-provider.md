@@ -6,7 +6,7 @@
 
 **Architecture:** The server reads `GROQ_API_KEY` at request time and sends the question and bounded selected evidence to Groq's chat completions endpoint. A model response is a Candidate Claim: exact full-region quotes are checked against stored Source Regions and shown provisionally, since string equality does not prove relevance. Image observations are also provisional and linked to the whole-image region. Existing deterministic policy and spreadsheet decisions stay authoritative.
 
-**Tech Stack:** Python 3.9 standard library HTTP client, SQLite Decision Records, current in-process HTTP behavior tests, Groq `qwen/qwen3.8-27b` multimodal model.
+**Tech Stack:** Python 3.9 standard library HTTP client, SQLite Decision Records, current in-process HTTP behavior tests, Groq `openai/gpt-oss-120b` for text and `qwen/qwen3.8-27b` for images.
 
 **Spec:** `.scratch/trustchain-ai/spec.md`, `.scratch/reasoning-engine/spec.md`, `.scratch/trustchain-ai/design.md`.
 
@@ -65,6 +65,7 @@ The existing product spec and user's Groq provider choice authorize this impleme
 - Whole-region equality prevents omission of a negation, but cannot establish relevance. Model-selected text stays provisional and has no satisfied proof obligation.
 - Distinct selected passages cannot be reconciled by this model path, so the answer abstains and records their disagreement.
 - Redirects are rejected before credentials or selected evidence can be forwarded to another origin.
+- Local `.env` settings are read from the project root, while explicit environment variables override them; an empty environment key disables model calls during tests.
 
 ## Provider references
 

@@ -4,9 +4,11 @@ import base64
 import io
 import json
 import os
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 from urllib.request import Request
+from pathlib import Path
 
 from PIL import Image
 
@@ -36,8 +38,21 @@ class GroqFlowTest(PdfFlowTest):
         self.assertEqual(request.full_url, 'https://api.groq.com/openai/v1/chat/completions')
         self.assertEqual(request.get_header('Authorization'), 'Bearer test-only-placeholder')
         payload = json.loads(request.data)
-        self.assertEqual(payload['model'], 'qwen/qwen3.8-27b')
+        self.assertEqual(payload['model'], 'openai/gpt-oss-120b')
         self.assertNotIn('test-only-placeholder', request.data.decode())
+
+    def test_local_env_file_configures_key_and_models_without_exporting_shell_variables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / '.env'
+            path.write_text('GROQ_API_KEY=local-test-placeholder\nGROQ_TEXT_MODEL=openai/gpt-oss-120b\n'
+                            'GROQ_VISION_MODEL=qwen/qwen3.8-27b\n')
+            with patch.object(groq_provider, 'ENV_FILE', path), patch.dict(os.environ, {}, clear=True):
+                self.assertTrue(groq_provider.available())
+                self.assertEqual(groq_provider.text_model(), 'openai/gpt-oss-120b')
+                self.assertEqual(groq_provider.vision_model(), 'qwen/qwen3.8-27b')
+            with patch.object(groq_provider, 'ENV_FILE', path), \
+                    patch.dict(os.environ, {'GROQ_API_KEY': ''}, clear=True):
+                self.assertFalse(groq_provider.available())
 
     def test_provider_refuses_redirects_before_sending_private_content_elsewhere(self):
         redirect = groq_provider._NoRedirect()
@@ -70,13 +85,13 @@ class GroqFlowTest(PdfFlowTest):
         self.assertEqual(decision['status'], 'indeterminate')
         self.assertEqual(decision['used_evidence'][0]['source_region_id'], region['id'])
         self.assertIn('Vehicle fee is eight dollars.', decision['answer'])
-        self.assertEqual(decision['model_version'], 'qwen/qwen3.8-27b')
+        self.assertEqual(decision['model_version'], 'openai/gpt-oss-120b')
         self.assertEqual(decision['material_claims'], [])
         self.assertEqual(decision['model_attempt']['status'], 'provisional_text_candidate')
         self.assertNotIn('test-only-placeholder', str(decision))
         self.assertEqual(send.call_count, 1)
         report = self.request('GET', f"/api/decisions/{decision['id']}/report.txt")[1]
-        self.assertIn(b'qwen/qwen3.8-27b', report)
+        self.assertIn(b'openai/gpt-oss-120b', report)
 
     def test_forged_model_quote_is_rejected_and_conflicting_passages_still_block(self):
         self.request('POST', '/api/signup', {'email': 'groq@example.com', 'password': 'private passphrase'})

@@ -250,16 +250,16 @@ class AppHandler(BaseHTTPRequestHandler):
                                                           'source_version_id': image_id,
                                                           'viewer_url': '/api/source-regions/' + region['id'],
                                                           'role': 'provisional_visual_source'}],
-                                          model_version=groq_provider.MODEL,
-                                          model_attempt={'provider': 'Groq', 'model': groq_provider.MODEL,
+                                          model_version=groq_provider.vision_model(),
+                                          model_attempt={'provider': 'Groq', 'model': groq_provider.vision_model(),
                                                          'status': 'provisional_visual_observation'})
                             region['interpretation_status'] = 'provisional'
                             record['extraction_failures'] = []
                         else:
-                            record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                            record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.vision_model(),
                                                        'status': 'candidate_rejected'}
                     except groq_provider.GroqUnavailable:
-                        record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                        record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.vision_model(),
                                                    'status': 'unavailable'}
             record = gate(record)
             record["prediction"] = outcomes.frozen_prediction(session)
@@ -320,13 +320,13 @@ class AppHandler(BaseHTTPRequestHandler):
                     if selected and isinstance(quote, str) and len(quote.strip()) >= 12 and quote == selected['text']:
                         matches = [selected, *[node for node in candidates if node['id'] != selected['id']]]
                         model_quote = quote
-                        model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                        model_attempt = {'provider': 'Groq', 'model': groq_provider.text_model(),
                                          'status': 'provisional_text_candidate'}
                     else:
-                        model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                        model_attempt = {'provider': 'Groq', 'model': groq_provider.text_model(),
                                          'status': 'candidate_rejected'}
                 except groq_provider.GroqUnavailable:
-                    model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                    model_attempt = {'provider': 'Groq', 'model': groq_provider.text_model(),
                                      'status': 'unavailable'}
         region = matches[0] if matches else None
         record = {"id": decision_id, "session_id": session["id"],
@@ -338,7 +338,7 @@ class AppHandler(BaseHTTPRequestHandler):
             record['excluded_evidence'] = excluded_images
         if model_attempt:
             record['model_attempt'] = model_attempt
-            record['model_version'] = groq_provider.MODEL
+            record['model_version'] = groq_provider.text_model()
         disputed = record_factual_search(record, session["question"], matches)
         if model_quote and len({node['text'] for node in matches}) > 1:
             record['opposing_evidence'] = [evidence_ref(node) for node in matches]

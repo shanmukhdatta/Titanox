@@ -1,9 +1,11 @@
 import base64
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from trustchain.app import AppHandler, _initialize
 
@@ -27,6 +29,8 @@ class Server:
 
 class PdfFlowTest(unittest.TestCase):
     def setUp(self):
+        self._provider_disabled = patch.dict(os.environ, {'GROQ_API_KEY': ''})
+        self._provider_disabled.start()
         self.directory = tempfile.TemporaryDirectory()
         self.db_path = Path(self.directory.name) / 'app.sqlite3'
         _initialize(self.db_path)
@@ -35,6 +39,7 @@ class PdfFlowTest(unittest.TestCase):
 
     def tearDown(self):
         self.directory.cleanup()
+        self._provider_disabled.stop()
 
     def request(self, method, path, body=None, cookie=None):
         data = json.dumps(body).encode() if body is not None else b''
