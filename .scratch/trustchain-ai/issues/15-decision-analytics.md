@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Metrics include Outcomes, abstentions, conflicts, missing information, and error categories; users remain isolated.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 554dd0c (workspace analytics and user-isolated workflow)
+
+- [x] Metrics include Outcomes, abstentions, conflicts, missing information, and error categories; users remain isolated.
+- [x] An end-to-end behavior test covers this user flow.

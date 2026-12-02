@@ -19,7 +19,7 @@ from trustchain.audit import gate, record_factual_search
 from trustchain.confidence import annotate as annotate_confidence
 from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
 from trustchain.policy import decide as decide_policy, extract_docx, region_html
-from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control
+from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control, analytics
 
 
 STATIC = Path(__file__).parent / "static"
@@ -530,6 +530,14 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         parts = path.split('/')
+        if path == '/api/analytics':
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                result = analytics.workspace(db, user_id)
+            self._send(HTTPStatus.OK, result)
+            return
         if len(parts) == 5 and parts[1:3] == ['api', 'sources'] and parts[4] in ('export.json', 'deletion-impact'):
             with self._db() as db:
                 user_id = self._require_user(db)

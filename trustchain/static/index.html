@@ -67,6 +67,13 @@
       </form>
       <ul id="source-library"></ul>
     </section>
+    <section class="card" id="analytics" aria-live="polite">
+      <h2>Workspace analytics</h2>
+      <p class="muted">Counts reflect saved Decisions and currently assessed Outcome reports in this workspace.</p>
+      <div id="analytics-decisions"></div>
+      <div id="analytics-outcomes"></div>
+      <div id="analytics-errors"></div>
+    </section>
     <section id="current-session" class="card" hidden>
       <h2>Session</h2>
       <p id="saved-question"></p>
@@ -155,6 +162,22 @@
           target.append(link);
         }
       }
+      await loadAnalytics();
+    }
+    async function loadAnalytics() {
+      const metrics = await api('/api/analytics');
+      const decisions = metrics.decisions;
+      const rate = count => decisions.total ? ` (${Math.round(100 * count / decisions.total)}%)` : ' (0%)';
+      $('analytics-decisions').textContent = `Decisions: ${decisions.total}; answered: ${decisions.answered}; ` +
+        `abstentions: ${decisions.abstentions}${rate(decisions.abstentions)}; ` +
+        `conflicts: ${decisions.conflicts}${rate(decisions.conflicts)}; ` +
+        `missing information: ${decisions.missing_information}${rate(decisions.missing_information)}.`;
+      const outcomes = metrics.outcomes;
+      $('analytics-outcomes').textContent = `Outcome reports: ${outcomes.reports}; verified: ${outcomes.verified}; ` +
+        `unverified: ${outcomes.unverified}; conflicted: ${outcomes.conflicted}; ` +
+        `prediction matches: ${outcomes.matches}; mismatches: ${outcomes.mismatches}.`;
+      const categories = Object.entries(metrics.error_categories).map(([category, count]) => `${category}: ${count}`);
+      $('analytics-errors').textContent = `Error categories for verified prediction mismatches: ${categories.join(', ') || 'none'}.`;
     }
     async function showDecisionHistory(sessionId) {
       const target = $('decision-history');
@@ -482,6 +505,7 @@
           $('source-library').append(item);
         }
         const { sessions } = await api('/api/sessions');
+        await loadAnalytics();
         $('sessions').replaceChildren();
         for (const session of sessions) {
           const item = document.createElement('li');
