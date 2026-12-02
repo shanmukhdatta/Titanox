@@ -1,5 +1,6 @@
 import base64
 import json
+import sqlite3
 import tempfile
 import threading
 import time
@@ -116,6 +117,75 @@ class RunFlowTest(unittest.TestCase):
         retry = self.request('POST', f"/api/runs/{failed_run['id']}/retry", {})[1]
         self.assertEqual(retry['selected_source_version_ids'], [source['version_id']])
         self.assertEqual(self.wait_for(retry['id'], 'completed')['decision']['status'], 'answered')
+
+    def test_startup_recovers_orphaned_answering_run_without_rewriting_events(self):
+        source, session = self.setup_case()
+        started = threading.Event()
+        release = threading.Event()
+        original = AppHandler._answer
+
+        def slow_answer(handler, db, user_id, saved_session, selected_version_ids=None):
+            started.set()
+            release.wait(2)
+            return original(handler, db, user_id, saved_session, selected_version_ids)
+
+        AppHandler._answer = slow_answer
+        try:
+            run = self.request('POST', f"/api/sessions/{session['id']}/runs", {})[1]
+            self.assertTrue(started.wait(2))
+            before = self.request('GET', f"/api/runs/{run['id']}")[1]
+            self.assertEqual([event['status'] for event in before['events']], ['queued', 'answering'])
+
+            _initialize(self.db_path)  # Simulate startup against a database left by an old worker.
+            recovered = self.request('GET', f"/api/runs/{run['id']}")[1]
+            self.assertEqual(recovered['status'], 'failed')
+            self.assertIn('restart', recovered['error'].lower())
+            self.assertEqual(recovered['events'][:2], before['events'])
+            self.assertEqual([event['status'] for event in recovered['events']],
+                             ['queued', 'answering', 'failed'])
+            self.assertIsNone(recovered['decision'])
+
+            _initialize(self.db_path)
+            self.assertEqual(self.request('GET', f"/api/runs/{run['id']}")[1]['events'], recovered['events'])
+        finally:
+            release.set()
+            AppHandler._answer = original
+
+        retry = self.request('POST', f"/api/runs/{run['id']}/retry", {})[1]
+        self.assertEqual(retry['retry_of'], run['id'])
+        self.assertEqual(retry['selected_source_version_ids'], [source['version_id']])
+        self.assertEqual(self.wait_for(retry['id'], 'completed')['decision']['status'], 'answered')
+        time.sleep(.05)
+        recovered = self.request('GET', f"/api/runs/{run['id']}")[1]
+        self.assertEqual(recovered['status'], 'failed')
+        self.assertEqual([event['status'] for event in recovered['events']],
+                         ['queued', 'answering', 'failed'])
+        self.assertIsNone(recovered['decision'])
+
+    def test_startup_recovers_queued_run_and_keeps_owner_access(self):
+        source, session = self.setup_case()
+        owner_cookie = self.cookie
+        with sqlite3.connect(self.db_path) as db:
+            db.execute('INSERT INTO decision_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                       ('orphan-queued', session['id'], self._user_id(db),
+                        json.dumps([source['version_id']]), 'queued', None, None, None,
+                        '2026-01-01T00:00:00+00:00'))
+            db.execute('INSERT INTO run_events (run_id, status, occurred_at) VALUES (?, ?, ?)',
+                       ('orphan-queued', 'queued', '2026-01-01T00:00:00+00:00'))
+        _initialize(self.db_path)
+        recovered = self.request('GET', '/api/runs/orphan-queued')[1]
+        self.assertEqual(recovered['status'], 'failed')
+        self.assertEqual([event['status'] for event in recovered['events']], ['queued', 'failed'])
+        self.cookie = ''
+        self.request('POST', '/api/signup', {'email': 'queued-other@example.com', 'password': 'private passphrase'})
+        self.assertEqual(self.request('GET', '/api/runs/orphan-queued')[0], 404)
+        self.assertEqual(self.request('POST', '/api/runs/orphan-queued/retry', {})[0], 404)
+        self.cookie = owner_cookie
+        retry = self.request('POST', '/api/runs/orphan-queued/retry', {})[1]
+        self.assertEqual(self.wait_for(retry['id'], 'completed')['decision']['status'], 'answered')
+
+    def _user_id(self, db):
+        return db.execute('SELECT id FROM users WHERE email = ?', ('run@example.com',)).fetchone()[0]
 
     def test_docx_run_uses_frozen_versions_and_policy_checks(self):
         self.request('POST', '/api/signup', {'email': 'docx-run@example.com', 'password': 'private passphrase'})

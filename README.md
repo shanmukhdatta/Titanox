@@ -4,11 +4,19 @@ This repository contains an offline-first slice of the private decision workspac
 
 The PDF answerer quotes a relevant passage selected by word overlap. For DOCX policy decisions, the app extracts WordprocessingML paragraphs and checks one bounded, complete rule form against an application passage. For example, `Approve applications when annual income is at least 50000 USD; otherwise reject.` and `Annual income: 62000 USD.` produce a cited approval with a graph proof path. The grammar also accepts `at most`, `greater than`, and `less than`, with a matching field and unit. Other policy wording, multiple rules, missing inputs, and contradictory inputs cannot establish an outcome; the decision states the uncertainty. This is a narrow executable grammar, not general natural-language policy interpretation. Scanned PDFs need OCR and are rejected explicitly. PDF extraction uses macOS PDFKit through a Swift helper, so this slice requires macOS and Swift in addition to Python.
 
-Run with Python 3.9 or newer, with no third-party Python packages:
+Run with Python 3.9 or newer. Install Pillow for PNG/JPEG decoding:
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 -m trustchain.app --host 127.0.0.1 --port 8000 --db trustchain.sqlite3
 ```
+
+PNG and JPEG uploads are decoded and saved with a whole-image viewer. This
+runtime cannot reliably read chart labels, diagrams, or other visual facts.
+Their extraction status is shown as failed, and a decision selecting one of
+these images requests a readable text or spreadsheet source instead of
+claiming an interpretation. Replacing the image preserves the prior version;
+it does not add interpretation capability.
 
 Open <http://127.0.0.1:8000>. Keep the database file private. To run the behavior test:
 
@@ -60,6 +68,26 @@ different document workflow cannot inherit this estimate. No citation count,
 Evidence Score, or model self-rating substitutes for evaluation. Broader
 numeric confidence needs independently labeled cases from relevant domains
 and question types.
+
+## Corrections and learning
+
+The current feedback learner applies to quoted factual PDF passages with a
+changed numeric value. A user can challenge a cited claim by uploading a newer
+version of that same Source and selecting the exact corrective passage. A
+verified wrong Outcome can initiate the same path when its observed value
+matches the replacement passage; an outcome mismatch alone does not establish
+that the original reasoning was wrong. Unsupported, stale, or unrelated
+evidence remains disputed.
+
+The workspace-local `workspace_evidence_guard` suppresses a confirmed obsolete
+Source Region in future factual retrieval. Its next version activates only when
+the corrected case and two prepared synthetic retrieval cases (parking cost and
+library hours) pass. A failed evaluation leaves the prior version active. This
+is a narrow retrieval check, not evidence of general accuracy across domains.
+The original Decision Record keeps its learner version and answer. Correction
+records store Source Region identifiers without copying private passage text;
+deleting the Source removes those correction records. Policy, spreadsheet, and
+visual claim corrections are outside this learner's current scope.
 
 ## Private data controls
 

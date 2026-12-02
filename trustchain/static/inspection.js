@@ -15,7 +15,9 @@ async function showInspection(decisionId) {
   }
   byId('inspection-checks').textContent = view.rule_checks.length
     ? `Recorded checks: ${view.rule_checks.map(check => `${check.kind || check.field || 'rule'}: ${check.status}`).join('; ')}`
-    : 'No rule checks recorded.';
+    : view.extraction_failures?.length
+      ? view.extraction_failures.map(item => `Extraction failed for ${item.source_version_id}: ${item.reason}`).join(' ')
+      : 'No rule checks recorded.';
   byId('download-report').href = `/api/decisions/${decisionId}/report.txt`;
   byId('download-report').download = `decision-${decisionId}.txt`;
   byId('download-audit').href = `/api/decisions/${decisionId}/audit.json`;
@@ -33,8 +35,8 @@ async function showInspection(decisionId) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'graph-node';
-    const location = node.cell ? `${node.sheet}!${node.cell}` : node.paragraph ? `paragraph ${node.paragraph}` : node.page ? `page ${node.page}` : '';
-    button.textContent = `${node.type.replaceAll('_', ' ')}${location ? ` ${location}` : ''}: ${node.text || node.field || node.status || node.id}`;
+    const location = node.image_width ? `whole image ${node.image_width} × ${node.image_height}` : node.cell ? `${node.sheet}!${node.cell}` : node.paragraph ? `paragraph ${node.paragraph}` : node.page ? `page ${node.page}` : '';
+    button.textContent = `${node.type.replaceAll('_', ' ')}${location ? ` ${location}` : ''}: ${node.interpretation_status === 'failed' ? 'visual interpretation failed' : node.text || node.field || node.status || node.id}`;
     if (node.type === 'source_region') {
       button.addEventListener('click', () => {
         select(new Set([node.id]));
@@ -76,7 +78,7 @@ async function showInspection(decisionId) {
       }
       const link = document.createElement('a');
       link.href = `/api/source-regions/${ref.source_region_id}`;
-      const location = ref.cell ? `${ref.sheet}!${ref.cell}` : ref.paragraph ? `paragraph ${ref.paragraph}` : ref.page ? `page ${ref.page}` : 'location not recorded';
+      const location = ref.image_width ? `whole image ${ref.image_width} × ${ref.image_height}` : ref.cell ? `${ref.sheet}!${ref.cell}` : ref.paragraph ? `paragraph ${ref.paragraph}` : ref.page ? `page ${ref.page}` : 'location not recorded';
       link.textContent = `${location}: ${ref.text || ref.reason || ref.source_region_id}`;
       link.addEventListener('click', event => {
         event.preventDefault();

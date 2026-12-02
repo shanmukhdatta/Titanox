@@ -39,12 +39,12 @@ def regions(pages):
                        "end": match.end(), "text": passage}
 
 
-def search_regions(question, graph):
+def search_regions(question, graph, excluded_region_ids=()):
     """Return all overlapping Source Regions, ordered by question-term overlap."""
     terms = set(re.findall(r"[a-z0-9]+", question.lower())) - STOPWORDS
     scored = []
     for node in graph["nodes"]:
-        if node["type"] != "source_region":
+        if node["type"] != "source_region" or node["id"] in excluded_region_ids:
             continue
         words = set(re.findall(r"[a-z0-9]+", node["text"].lower())) - STOPWORDS
         score = len(terms & words)

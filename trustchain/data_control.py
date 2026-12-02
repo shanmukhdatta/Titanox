@@ -76,6 +76,14 @@ def delete_source(db, user_id, source_id):
         return None
     versions = [row['id'] for row in db.execute('SELECT id FROM source_versions WHERE source_id = ? AND user_id = ?', (source_id, user_id))]
     version_set = set(versions)
+    removed_regions = {row['id'] for row in db.execute(
+        'SELECT r.id FROM source_regions r JOIN source_versions v ON v.id = r.source_version_id '
+        'WHERE v.source_id = ? AND v.user_id = ?', (source_id, user_id))}
+    for row in db.execute('SELECT id, result_json FROM corrections WHERE user_id = ?', (user_id,)).fetchall():
+        correction = json.loads(row['result_json'])
+        if (correction['source_region_id'] in removed_regions or
+                correction['superseded_region_id'] in removed_regions):
+            db.execute('DELETE FROM corrections WHERE id = ? AND user_id = ?', (row['id'], user_id))
     for row in db.execute('SELECT id, record_json FROM decision_records WHERE user_id = ?', (user_id,)).fetchall():
         record = json.loads(row['record_json'])
         removed = version_set.intersection(record.get('selected_source_version_ids', []))
@@ -87,6 +95,7 @@ def delete_source(db, user_id, source_id):
                        (json.dumps(_redacted_record(record, removed)), row['id'], user_id))
     for version_id in versions:
         db.execute('DELETE FROM spreadsheet_cells WHERE region_id IN (SELECT id FROM source_regions WHERE source_version_id = ?)', (version_id,))
+        db.execute('DELETE FROM image_regions WHERE region_id IN (SELECT id FROM source_regions WHERE source_version_id = ?)', (version_id,))
         db.execute('DELETE FROM source_regions WHERE source_version_id = ?', (version_id,))
         db.execute('DELETE FROM source_version_details WHERE version_id = ?', (version_id,))
         db.execute('DELETE FROM session_sources WHERE source_version_id = ?', (version_id,))
@@ -105,6 +114,7 @@ def delete_decision(db, user_id, decision_id):
     row = db.execute('SELECT id FROM decision_records WHERE id = ? AND user_id = ?', (decision_id, user_id)).fetchone()
     if not row:
         return False
+    db.execute('DELETE FROM corrections WHERE decision_id = ? AND user_id = ?', (decision_id, user_id))
     db.execute('DELETE FROM outcome_reports WHERE decision_id = ? AND user_id = ?', (decision_id, user_id))
     db.execute('UPDATE decision_runs SET decision_id = NULL WHERE decision_id = ? AND user_id = ?', (decision_id, user_id))
     db.execute('DELETE FROM decision_records WHERE id = ? AND user_id = ?', (decision_id, user_id))
@@ -115,6 +125,8 @@ def delete_session(db, user_id, session_id):
     row = db.execute('SELECT id FROM decision_sessions WHERE id = ? AND user_id = ?', (session_id, user_id)).fetchone()
     if not row:
         return False
+    db.execute('DELETE FROM corrections WHERE decision_id IN '
+               '(SELECT id FROM decision_records WHERE session_id = ? AND user_id = ?)', (session_id, user_id))
     db.execute('DELETE FROM outcome_reports WHERE decision_id IN (SELECT id FROM decision_records WHERE session_id = ? AND user_id = ?)', (session_id, user_id))
     db.execute('DELETE FROM decision_records WHERE session_id = ? AND user_id = ?', (session_id, user_id))
     db.execute('DELETE FROM session_sources WHERE session_id = ?', (session_id,))

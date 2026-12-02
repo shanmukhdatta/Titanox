@@ -65,6 +65,11 @@
         <input id="pdf-file" type="file" accept=".pdf,.docx,.csv,.xlsx" required>
         <button type="submit">Upload source</button>
       </form>
+      <form id="visual-upload-form">
+        <label for="visual-file">Upload a PNG or JPEG visual artifact</label>
+        <input id="visual-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required>
+        <button type="submit">Upload visual artifact</button>
+      </form>
       <ul id="source-library"></ul>
     </section>
     <section class="card" id="analytics" aria-live="polite">
@@ -95,6 +100,16 @@
         <button type="submit">Compare outcome</button>
       </form>
       <div id="outcome-results"></div>
+      <form id="correction-form" hidden>
+        <h3>Challenge a factual claim</h3>
+        <p class="muted">Upload a corrected version of the cited Source, then choose its exact passage. Only a grounded correction that passes evaluation changes future answers in this workspace.</p>
+        <label>Claim <select id="correction-claim" required></select></label>
+        <label>Corrected Source <select id="correction-source" required></select></label>
+        <label>Corrective passage <select id="correction-region" required></select></label>
+        <label>Wrong verified outcome (optional) <select id="correction-outcome"><option value="">User challenge</option></select></label>
+        <button type="submit">Evaluate correction</button>
+      </form>
+      <div id="correction-results" aria-live="polite"></div>
       <div id="prerequisites"></div>
       <form id="continue-form" hidden>
         <label for="missing-answer">Answer the missing prerequisite, or select and upload a new Source above</label>
@@ -150,10 +165,14 @@
       const target = $('outcome-results');
       target.replaceChildren();
       const { outcomes } = await api(`/api/decisions/${decisionId}/outcomes`);
+      $('correction-outcome').replaceChildren(new Option('User challenge', ''));
       for (const outcome of outcomes) {
         const item = document.createElement('p');
         item.textContent = `Result: ${outcome.status}; prediction: ${outcome.prediction_comparison}; original justification: ${outcome.decision_justification}; error cause: ${outcome.error_category}.`;
         target.append(item);
+        if (outcome.status === 'verified' && outcome.prediction_comparison === 'mismatch') {
+          $('correction-outcome').append(new Option(`Wrong outcome: ${outcome.observed_value}`, outcome.id));
+        }
         if (outcome.result_evidence) {
           const link = document.createElement('a');
           link.href = outcome.result_evidence.viewer_url;
@@ -192,7 +211,7 @@
         answer.textContent = record.answer || '';
         const versions = document.createElement('p');
         versions.className = 'muted';
-        versions.textContent = `Source versions: ${(record.selected_source_version_ids || []).join(', ') || 'none'}`;
+        versions.textContent = `Source versions: ${(record.selected_source_version_ids || []).join(', ') || 'none'}; learner version ${record.learner_version ?? 'not recorded'}`;
         article.append(heading, answer, versions);
         const inspectButton = document.createElement('button');
         inspectButton.type = 'button';
@@ -232,6 +251,23 @@
         }
         target.append(article);
       }
+    }
+    async function showCorrections(decisionId) {
+      const { corrections } = await api(`/api/decisions/${decisionId}/corrections`);
+      $('correction-results').replaceChildren();
+      for (const correction of corrections) {
+        const item = document.createElement('p');
+        const evaluation = correction.evaluation;
+        item.textContent = `Correction ${correction.status}; ${correction.component} version ${correction.learner_version}. ${evaluation ? `Regression ${evaluation.regression_passed ? 'passed' : 'failed'}; narrow retrieval evaluation ${evaluation.broader_passed ? 'passed' : 'failed'} on ${evaluation.broader_cases} prepared synthetic cases (parking and library hours).` : correction.reason}`;
+        $('correction-results').append(item);
+      }
+    }
+    async function loadCorrectionRegions() {
+      const versionId = $('correction-source').value;
+      $('correction-region').replaceChildren();
+      if (!versionId) return;
+      const { regions } = await api(`/api/source-versions/${versionId}/regions`);
+      for (const region of regions) $('correction-region').append(new Option(region.text, region.id));
     }
     let watchedRun;
     function renderRuns(runs) {
@@ -320,6 +356,21 @@
       }
       $('outcome-results').replaceChildren();
       if (prediction && session.decision.id) showOutcomes(session.decision.id).catch(e => error(e.message));
+      const pdfClaimIds = new Set((session.decision.graph?.nodes || [])
+        .filter(node => node.type === 'source_region' && node.format === 'pdf').map(node => node.id));
+      $('correction-form').hidden = !(session.decision.material_claims || [])
+        .some(claim => pdfClaimIds.has(claim.source_region_id));
+      $('correction-claim').replaceChildren();
+      for (const claim of session.decision.material_claims || []) {
+        if (pdfClaimIds.has(claim.source_region_id)) $('correction-claim').append(new Option(claim.text, claim.id));
+      }
+      $('correction-source').replaceChildren();
+      for (const source of availableSources) {
+        if (source.format === 'pdf') $('correction-source').append(new Option(`${source.filename} (${source.version_id})`, source.version_id));
+      }
+      loadCorrectionRegions().catch(e => error(e.message));
+      $('correction-results').replaceChildren();
+      if (session.decision.id) showCorrections(session.decision.id).catch(e => error(e.message));
       $('continue-form').hidden = session.decision.status !== 'needs_evidence' || !session.decision.id;
       $('missing-answer').placeholder = session.decision.prerequisites?.find(item => item.status === 'unknown')?.field || 'Enter the missing fact';
       $('prerequisites').replaceChildren();
@@ -396,7 +447,7 @@
         checkbox.type = 'checkbox';
         checkbox.value = source.version_id;
         checkbox.checked = session.selected_source_version_ids.includes(source.version_id);
-        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cells' : source.format === 'docx' ? 'passages' : 'pages'}; version ${source.version_id})`));
+        label.append(checkbox, document.createTextNode(`${source.filename} (${source.status === 'failed' ? 'visual interpretation failed' : `${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cells' : source.format === 'docx' ? 'passages' : 'pages'}`}; version ${source.version_id})`));
         $('source-selection').append(label);
       }
       showDecisionHistory(session.id).catch(e => error(e.message));
@@ -416,9 +467,19 @@
     function sourceEditor(source) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = `${source.filename} — ${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cell(s)' : source.format === 'docx' ? 'passage(s)' : 'page(s)'}, version ${source.version_id}`;
+      summary.textContent = `${source.filename} — ${source.status === 'failed' ? 'visual interpretation failed' : `${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cell(s)' : source.format === 'docx' ? 'passage(s)' : 'page(s)'}`}, version ${source.version_id}`;
       const actions = document.createElement('div');
       actions.className = 'source-actions';
+      if (source.extraction_error) {
+        const failure = document.createElement('p');
+        failure.setAttribute('role', 'status');
+        failure.textContent = source.extraction_error;
+        const original = document.createElement('a');
+        original.href = `/api/source-versions/${source.version_id}/file`;
+        original.target = '_blank'; original.rel = 'noopener';
+        original.textContent = `Open original image (${source.image_width} × ${source.image_height})`;
+        actions.append(failure, original);
+      }
       const metadataForm = document.createElement('form');
       const fields = ['title', 'issuer', 'date', 'role', 'applicability'];
       const controls = {};
@@ -451,7 +512,7 @@
       const replacementLabel = document.createElement('label');
       replacementLabel.textContent = 'Replace file';
       const fileInput = document.createElement('input');
-      fileInput.type = 'file'; fileInput.accept = '.pdf,.docx,.csv,.xlsx'; fileInput.required = true;
+      fileInput.type = 'file'; fileInput.accept = '.pdf,.docx,.csv,.xlsx,.png,.jpg,.jpeg'; fileInput.required = true;
       replacementLabel.append(fileInput);
       const replaceButton = document.createElement('button');
       replaceButton.textContent = 'Create replacement version';
@@ -536,19 +597,21 @@
     }
     $('auth-form').addEventListener('submit', event => { event.preventDefault(); authenticate('/api/signin'); });
     $('signup').addEventListener('click', () => authenticate('/api/signup'));
-    $('upload-form').addEventListener('submit', async event => {
+    async function upload(event, inputId) {
       event.preventDefault();
       error();
       try {
-        const file = $('pdf-file').files[0];
+        const file = $(inputId).files[0];
         if (!file) return;
         await api('/api/sources', { method: 'POST', body: JSON.stringify({
           filename: file.name, content_base64: await fileBase64(file)
         }) });
-        $('pdf-file').value = '';
+        $(inputId).value = '';
         await refresh();
       } catch (e) { error(e.message); }
-    });
+    }
+    $('upload-form').addEventListener('submit', event => upload(event, 'pdf-file'));
+    $('visual-upload-form').addEventListener('submit', event => upload(event, 'visual-file'));
     $('answer-button').addEventListener('click', async () => {
       error();
       try {
@@ -594,6 +657,17 @@
         await api(`/api/decisions/${currentSession.decision.id}/outcomes`, { method: 'POST',
           body: JSON.stringify({ source_version_id: $('outcome-source').value }) });
         await showOutcomes(currentSession.decision.id);
+      } catch (e) { error(e.message); }
+    });
+    $('correction-source').addEventListener('change', () => loadCorrectionRegions().catch(e => error(e.message)));
+    $('correction-form').addEventListener('submit', async event => {
+      event.preventDefault(); error();
+      try {
+        const outcomeId = $('correction-outcome').value;
+        await api(`/api/decisions/${currentSession.decision.id}/corrections`, { method: 'POST',
+          body: JSON.stringify({ claim_id: $('correction-claim').value,
+            source_region_id: $('correction-region').value, ...(outcomeId ? { outcome_id: outcomeId } : {}) }) });
+        await showCorrections(currentSession.decision.id);
       } catch (e) { error(e.message); }
     });
     refresh();

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from trustchain.evidence import extract_pdf, regions
 from trustchain.policy import extract_docx
-from trustchain import spreadsheet
+from trustchain import spreadsheet, visual
 
 
 FIELDS = ("title", "issuer", "date", "role", "applicability")
@@ -62,7 +62,11 @@ def current(db, user_id, source_id):
 def latest_rows(db, user_id):
     return db.execute("""SELECT s.id, COALESCE(d.filename, s.filename) AS filename,
                               v.id AS version_id, v.page_count, v.extraction_method,
-                              s.created_at, d.metadata_json
+                              s.created_at, d.metadata_json,
+                              (SELECT width FROM image_regions i JOIN source_regions r ON r.id = i.region_id
+                               WHERE r.source_version_id = v.id LIMIT 1) AS image_width,
+                              (SELECT height FROM image_regions i JOIN source_regions r ON r.id = i.region_id
+                               WHERE r.source_version_id = v.id LIMIT 1) AS image_height
                        FROM sources s JOIN source_versions v ON v.source_id = s.id
                        LEFT JOIN source_version_details d ON d.version_id = v.id
                        WHERE s.user_id = ? AND v.rowid = (
@@ -95,14 +99,18 @@ def add_metadata_version(db, user_id, source_id, updates):
     db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
                (version_id, source_id, user_id, previous["content"], previous["page_count"],
                 previous["extraction_method"], now()))
-    for region in db.execute("""SELECT r.*, c.sheet, c.cell FROM source_regions r
+    for region in db.execute("""SELECT r.*, c.sheet, c.cell, i.width AS image_width, i.height AS image_height FROM source_regions r
                                 LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
+                                LEFT JOIN image_regions i ON i.region_id = r.id
                                 WHERE r.source_version_id = ?""", (previous["version_id"],)).fetchall():
         region_id = secrets.token_hex(16)
         db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
                    (region_id, version_id, region["page"], region["start_offset"], region["end_offset"], region["text"]))
         if region["cell"]:
             db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
+        if region["image_width"] is not None:
+            db.execute("INSERT INTO image_regions VALUES (?, ?, ?)",
+                       (region_id, region["image_width"], region["image_height"]))
     details(db, version_id, previous["version_filename"] or previous["original_filename"], metadata)
     return version_id
 
@@ -124,32 +132,37 @@ def replace_file(db, user_id, source_id, filename, encoded):
     previous = current(db, user_id, source_id)
     if not previous:
         return None
-    if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx")) or not isinstance(encoded, str):
-        raise ValueError("Upload a PDF, DOCX, CSV, or XLSX file")
+    if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx", ".png", ".jpg", ".jpeg")) or not isinstance(encoded, str):
+        raise ValueError("Upload a PDF, DOCX, CSV, XLSX, PNG, or JPEG file")
     is_docx = filename.lower().endswith(".docx")
     is_sheet = filename.lower().endswith((".csv", ".xlsx"))
-    if is_docx or is_sheet:
+    is_visual = visual.is_image(filename)
+    if is_docx or is_sheet or is_visual:
         try:
             content = base64.b64decode(encoded, validate=True)
             if len(content) > 5_000_000 or (filename.lower().endswith((".docx", ".xlsx")) and not content.startswith(b"PK")):
                 raise ValueError()
-            pages = spreadsheet.extract(filename, content) if is_sheet else extract_docx(content)
+            dimensions = visual.decode(filename, content) if is_visual else None
+            pages = ([{"page": 1, "text": ""}] if is_visual else
+                     spreadsheet.extract(filename, content) if is_sheet else extract_docx(content))
         except (ValueError, binascii.Error, OSError, TimeoutError) as exc:
-            detail = str(exc) if is_sheet and isinstance(exc, ValueError) else "upload a readable supported file"
+            detail = str(exc) if (is_sheet or is_visual) and isinstance(exc, ValueError) else "upload a readable supported file"
             raise ValueError("Source could not be extracted: " + detail) from exc
     else:
         content, pages = parse_pdf(filename, encoded)
     version_id = secrets.token_hex(16)
     db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
                (version_id, source_id, user_id, content, len(pages),
-                "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", now()))
-    for region in (pages if is_docx or is_sheet else regions(pages)):
+                visual.METHOD if is_visual else "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", now()))
+    for region in (pages if is_docx or is_sheet or is_visual else regions(pages)):
         region_id = secrets.token_hex(16)
         db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
                    (region_id, version_id, region["row"] if is_sheet else region["paragraph" if is_docx else "page"],
                     region.get("start", 0), region.get("end", len(region["text"])), region["text"]))
         if is_sheet:
             db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
+        if is_visual:
+            db.execute("INSERT INTO image_regions VALUES (?, ?, ?)", (region_id, *dimensions))
     details(db, version_id, filename, metadata_for(db, previous["version_id"], previous["original_filename"]))
     return version_id
 

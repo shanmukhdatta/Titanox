@@ -19,7 +19,7 @@ from trustchain.audit import gate, record_factual_search
 from trustchain.confidence import annotate as annotate_confidence
 from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
 from trustchain.policy import decide as decide_policy, extract_docx, region_html
-from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control, analytics
+from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control, analytics, visual, feedback
 
 
 STATIC = Path(__file__).parent / "static"
@@ -77,6 +77,9 @@ def _initialize(db_path):
             CREATE TABLE IF NOT EXISTS spreadsheet_cells (
                 region_id TEXT PRIMARY KEY, sheet TEXT NOT NULL, cell TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS image_regions (
+                region_id TEXT PRIMARY KEY, width INTEGER NOT NULL, height INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS session_sources (
                 session_id TEXT NOT NULL, source_version_id TEXT NOT NULL,
                 PRIMARY KEY (session_id, source_version_id)
@@ -89,6 +92,7 @@ def _initialize(db_path):
         source_versions.initialize(db)
         runs.initialize(db)
         outcomes.initialize(db)
+        feedback.initialize(db)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -158,17 +162,24 @@ class AppHandler(BaseHTTPRequestHandler):
         return result
 
     def _source(self, row):
-        return {"id": row["id"], "filename": row["filename"],
+        is_visual = visual.is_image(row["filename"])
+        result = {"id": row["id"], "filename": row["filename"],
                 "version_id": row["version_id"], "page_count": row["page_count"],
-                "status": "ready", "extraction_method": row["extraction_method"],
+                "status": "failed" if is_visual else "ready", "extraction_method": row["extraction_method"],
                 "format": row["filename"].rsplit(".", 1)[-1].lower(),
                 "metadata": json.loads(row["metadata_json"]) if row["metadata_json"] else
                 {"title": row["filename"], "issuer": "", "date": "", "role": "", "applicability": ""}}
+        if is_visual:
+            result["extraction_error"] = visual.EXTRACTION_ERROR
+            result["image_width"] = row["image_width"]
+            result["image_height"] = row["image_height"]
+        return result
 
     def _source_rows(self, db, user_id):
         return source_versions.latest_rows(db, user_id)
 
     def _answer(self, db, user_id, session, selected_version_ids=None, continued_from=None):
+        learner_version, suppressed_regions = feedback.active(db, user_id)
         selected = db.execute("""SELECT v.id FROM session_sources ss JOIN source_versions v
                                  ON v.id = ss.source_version_id
                                  WHERE ss.session_id = ? AND v.user_id = ?""",
@@ -183,8 +194,9 @@ class AppHandler(BaseHTTPRequestHandler):
                                    WHERE v.id = ?""", (version_id,)).fetchone()
             formats[version_id] = source["filename"].rsplit(".", 1)[-1].lower()
             graph["nodes"].append({"id": version_id, "type": "source_version"})
-            for row in db.execute("""SELECT r.*, c.sheet, c.cell FROM source_regions r
+            for row in db.execute("""SELECT r.*, c.sheet, c.cell, i.width AS image_width, i.height AS image_height FROM source_regions r
                                      LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
+                                     LEFT JOIN image_regions i ON i.region_id = r.id
                                      WHERE r.source_version_id = ?""", (version_id,)):
                 location = ({"sheet": row["sheet"], "cell": row["cell"], "row": row["page"]}
                             if formats[version_id] in ("csv", "xlsx") else
@@ -192,9 +204,28 @@ class AppHandler(BaseHTTPRequestHandler):
                 graph["nodes"].append({"id": row["id"], "type": "source_region", "source_version_id": version_id,
                                        **location, "start": row["start_offset"],
                                        "end": row["end_offset"], "text": row["text"],
-                                       "format": formats[version_id]})
+                                       "format": formats[version_id],
+                                       **({"image_width": row["image_width"], "image_height": row["image_height"],
+                                           "interpretation_status": "failed"} if row["image_width"] is not None else {})})
                 graph["edges"].append({"from": version_id, "to": row["id"], "type": "contains"})
         decision_id = secrets.token_hex(16)
+        if any(visual.is_image('.' + fmt) for fmt in formats.values()):
+            record = {"id": decision_id, "session_id": session["id"], "status": "needs_evidence",
+                      "answer": visual.EXTRACTION_ERROR, "selected_source_version_ids": version_ids,
+                      "selected_sources": source_versions.selected_sources(db, version_ids), "graph": graph,
+                      "material_claims": [], "used_evidence": [],
+                      "extraction_failures": [{"source_version_id": version_id, "reason": visual.EXTRACTION_ERROR}
+                                              for version_id, fmt in formats.items() if visual.is_image('.' + fmt)]}
+            graph["nodes"].append({"id": decision_id, "type": "decision"})
+            record = gate(record)
+            record["prediction"] = outcomes.frozen_prediction(session)
+            record["learner_version"] = learner_version
+            annotate_confidence(record)
+            if continued_from:
+                record["continued_from_decision_id"] = continued_from
+            db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
+                       (decision_id, session["id"], user_id, json.dumps(record), _now()))
+            return record
         if "docx" in formats.values() or any(fmt in ("csv", "xlsx") for fmt in formats.values()):
             record = gate(decide_policy(session["question"], graph, decision_id, version_ids)
                           if "docx" in formats.values() else spreadsheet.decide(session["question"], graph, decision_id, version_ids))
@@ -203,11 +234,12 @@ class AppHandler(BaseHTTPRequestHandler):
             if continued_from:
                 record["continued_from_decision_id"] = continued_from
             record["selected_sources"] = source_versions.selected_sources(db, version_ids)
+            record["learner_version"] = learner_version
             annotate_confidence(record)
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
             return record
-        matches = search_regions(session["question"], graph)
+        matches = search_regions(session["question"], graph, excluded_region_ids=suppressed_regions)
         region = matches[0] if matches else None
         record = {"id": decision_id, "session_id": session["id"],
                   "selected_source_version_ids": version_ids,
@@ -236,6 +268,7 @@ class AppHandler(BaseHTTPRequestHandler):
             record.update({"status": "needs_evidence", "answer": "No selected PDF passage directly addresses the question. Provide a relevant source or ask a more specific question."})
             graph["nodes"].append({"id": decision_id, "type": "decision"})
         record = gate(record)
+        record["learner_version"] = learner_version
         record["prediction"] = outcomes.frozen_prediction(session)
         annotate_confidence(record)
         if continued_from:
@@ -274,6 +307,27 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path.startswith('/api/decisions/') and path.endswith('/corrections'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            data = self._body()
+            if data is None:
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                try:
+                    result = feedback.submit(db, user_id, parts[3], data.get('claim_id'),
+                                             data.get('source_region_id'), data.get('outcome_id'))
+                except ValueError as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
+                    return
+            self._send(HTTPStatus.NOT_FOUND if result is None else HTTPStatus.CREATED,
+                       {'error': 'Decision not found'} if result is None else result)
+            return
         if path.startswith('/api/decisions/') and path.endswith('/outcomes'):
             parts = path.split('/')
             if len(parts) != 5:
@@ -422,19 +476,22 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             filename = data.get("filename")
             encoded = data.get("content_base64")
-            if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx")) or not isinstance(encoded, str):
-                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF, DOCX, CSV, or XLSX file"})
+            if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx", ".png", ".jpg", ".jpeg")) or not isinstance(encoded, str):
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF, DOCX, CSV, XLSX, PNG, or JPEG file"})
                 return
             is_sheet = filename.lower().endswith((".csv", ".xlsx"))
+            is_visual = visual.is_image(filename)
             try:
                 content = base64.b64decode(encoded, validate=True)
                 is_docx = filename.lower().endswith(".docx")
-                signature = b"PK" if filename.lower().endswith((".docx", ".xlsx")) else b"%PDF-" if not is_sheet else b""
+                signature = b"PK" if filename.lower().endswith((".docx", ".xlsx")) else b"%PDF-" if not is_sheet and not is_visual else b""
                 if len(content) > 5_000_000 or not content.startswith(signature):
                     raise ValueError()
-                pages = spreadsheet.extract(filename, content) if is_sheet else extract_docx(content) if is_docx else extract_pdf(content)
+                dimensions = visual.decode(filename, content) if is_visual else None
+                pages = ([{"page": 1, "text": ""}] if is_visual else
+                         spreadsheet.extract(filename, content) if is_sheet else extract_docx(content) if is_docx else extract_pdf(content))
             except (ValueError, binascii.Error, OSError, TimeoutError) as exc:
-                detail = str(exc) if is_sheet and isinstance(exc, ValueError) else "upload a readable supported file"
+                detail = str(exc) if (is_sheet or is_visual) and isinstance(exc, ValueError) else "upload a readable supported file"
                 self._send(HTTPStatus.BAD_REQUEST, {"error": "Source could not be extracted: " + detail})
                 return
             with self._db() as db:
@@ -444,13 +501,15 @@ class AppHandler(BaseHTTPRequestHandler):
                 source_id, version_id = secrets.token_hex(16), secrets.token_hex(16)
                 db.execute("INSERT INTO sources VALUES (?, ?, ?, ?)", (source_id, user_id, filename, _now()))
                 db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (version_id, source_id, user_id, content, len(pages), "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", _now()))
-                for region in (pages if is_docx or is_sheet else regions(pages)):
+                           (version_id, source_id, user_id, content, len(pages), visual.METHOD if is_visual else "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", _now()))
+                for region in (pages if is_docx or is_sheet or is_visual else regions(pages)):
                     region_id = secrets.token_hex(16)
                     db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
                                (region_id, version_id, region["row"] if is_sheet else region["paragraph" if is_docx else "page"], region.get("start", 0), region.get("end", len(region["text"])), region["text"]))
                     if is_sheet:
                         db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
+                    if is_visual:
+                        db.execute("INSERT INTO image_regions VALUES (?, ?, ?)", (region_id, *dimensions))
                 source_versions.details(db, version_id, filename,
                                         {"title": filename, "issuer": "", "date": "", "role": "", "applicability": ""})
                 source = self._source(self._source_rows(db, user_id)[0])
@@ -530,6 +589,31 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         parts = path.split('/')
+        if len(parts) == 5 and parts[1:3] == ['api', 'source-versions'] and parts[4] == 'regions':
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                source = db.execute('SELECT 1 FROM source_versions WHERE id = ? AND user_id = ?',
+                                    (parts[3], user_id)).fetchone()
+                regions = ([{'id': row['id'], 'text': row['text'], 'location': row['page']}
+                            for row in db.execute('SELECT id, text, page FROM source_regions WHERE source_version_id = ? ORDER BY page, start_offset',
+                                                  (parts[3],))] if source else None)
+            self._send(HTTPStatus.OK if source else HTTPStatus.NOT_FOUND,
+                       {'regions': regions} if source else {'error': 'Source version not found'})
+            return
+        if path.startswith('/api/decisions/') and path.endswith('/corrections'):
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                corrections = feedback.list_corrections(db, user_id, parts[3])
+            self._send(HTTPStatus.NOT_FOUND if corrections is None else HTTPStatus.OK,
+                       {'error': 'Decision not found'} if corrections is None else {'corrections': corrections})
+            return
         if path == '/api/analytics':
             with self._db() as db:
                 user_id = self._require_user(db)
@@ -722,7 +806,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             media = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                      "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                     "csv": "text/csv; charset=utf-8", "pdf": "application/pdf"}
+                     "csv": "text/csv; charset=utf-8", "pdf": "application/pdf",
+                     "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
             self.send_header("Content-Type", media[row["filename"].rsplit(".", 1)[-1].lower()])
             self.send_header("Content-Disposition", "inline")
             self.send_header("Content-Length", str(len(body)))
@@ -736,16 +821,21 @@ class AppHandler(BaseHTTPRequestHandler):
                 user_id = self._require_user(db)
                 if not user_id:
                     return
-                row = db.execute("""SELECT r.text, r.page, c.sheet, c.cell, COALESCE(d.filename, s.filename) AS filename FROM source_regions r
+                row = db.execute("""SELECT r.text, r.page, r.source_version_id, c.sheet, c.cell,
+                                           i.width AS image_width, i.height AS image_height,
+                                           COALESCE(d.filename, s.filename) AS filename FROM source_regions r
                                     JOIN source_versions v ON v.id = r.source_version_id
                                     JOIN sources s ON s.id = v.source_id
                                     LEFT JOIN source_version_details d ON d.version_id = v.id
                                     LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
+                                    LEFT JOIN image_regions i ON i.region_id = r.id
                                     WHERE r.id = ? AND v.user_id = ?""", (region_id, user_id)).fetchone()
             if not row:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "Source region not found"})
                 return
-            body = (spreadsheet.region_html(row["text"], row["filename"], row["sheet"], row["cell"])
+            body = (visual.region_html(row["source_version_id"], row["image_width"], row["image_height"], row["filename"])
+                    if row["image_width"] is not None else
+                    spreadsheet.region_html(row["text"], row["filename"], row["sheet"], row["cell"])
                     if row["cell"] else region_html(row["text"], row["filename"], row["page"],
                                                    'paragraph' if row['filename'].lower().endswith('.docx') else 'page'))
             self.send_response(HTTPStatus.OK)

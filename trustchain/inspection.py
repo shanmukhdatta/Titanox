@@ -6,6 +6,8 @@ SCHEMA_VERSION = 1
 def _region_ref(node):
     location = ({'sheet': node['sheet'], 'cell': node['cell']}
                 if 'sheet' in node and 'cell' in node else
+                {'image_width': node['image_width'], 'image_height': node['image_height'],
+                 'interpretation_status': node['interpretation_status']} if 'image_width' in node else
                 {'paragraph': node['paragraph']} if 'paragraph' in node else
                 {'page': node['page']} if 'page' in node else {})
     return {
@@ -28,6 +30,8 @@ def inspect(record):
         'excluded': record.get('excluded_evidence', []),
     }
     focused = {record['id']}
+    focused.update(node['id'] for node in graph['nodes']
+                   if node['type'] == 'source_region' and node.get('interpretation_status') == 'failed')
     for claim in record.get('material_claims', []):
         focused.add(claim['id'])
     for check in record.get('rule_checks', []):
@@ -65,6 +69,7 @@ def inspect(record):
         'prerequisites': record.get('prerequisites', []),
         'proof_obligations': record.get('proof_obligations', []),
         'counterevidence_search': record.get('counterevidence_search'),
+        'extraction_failures': record.get('extraction_failures', []),
         'evidence_gaps': record.get('evidence_gaps', []),
         'evidence': evidence, 'focused_graph': focused_graph,
     }
@@ -83,6 +88,8 @@ def report(record):
              f"Selected source versions: {', '.join(view['selected_source_version_ids']) or 'none'}"]
     if view['outcome'] is not None:
         lines.append(f"Outcome: {view['outcome']}")
+    for failure in view['extraction_failures']:
+        lines.append(f"Extraction failed for source version {failure['source_version_id']}: {failure['reason']}")
     for gap in view['evidence_gaps']:
         lines.append(f"Historical evidence gap: Source version {gap['source_version_id']} was deleted; its evidence can no longer be inspected.")
     lines.append('\nMaterial claims:')

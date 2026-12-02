@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Both formats have real extraction paths; low-quality interpretation is visible.
-- [ ] An end-to-end behavior test covers this user flow.
+**Partial implementation:** PNG/JPEG decode, whole-image inspection, and an explicit failed-interpretation gate are integrated. Chart or diagram interpretation still requires a working OCR/vision runtime.
+
+- [ ] Both formats have real extraction paths that can interpret chart or diagram content; low-quality interpretation is visible.
+- [x] An end-to-end behavior test covers upload, inspection, and the failed-interpretation path.

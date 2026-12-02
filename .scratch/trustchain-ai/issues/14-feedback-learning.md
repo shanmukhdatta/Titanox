@@ -6,5 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] The old Decision Record remains; failed evaluation rejects activation and private facts remain local.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** fec25b7 (workspace-specific numerical PDF correction learner; broader evaluation is two prepared synthetic retrieval cases)
+
+- [x] The old Decision Record remains; failed evaluation rejects activation and private facts remain local.
+- [x] An end-to-end behavior test covers the supported PDF correction flow.
+
+**Scope remaining:** DOCX, spreadsheet, and visual corrections are not supported by this learner.
