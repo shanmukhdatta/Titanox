@@ -232,7 +232,9 @@ class AppHandler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
             return record
-        policy_question = bool(re.search(r'\b(approv\w*|reject\w*|eligib\w*)\b', question, re.I))
+        policy_question = bool(
+            re.match(r'^\s*(should|can|is|was|would|may|could|does|will|approve|reject)\b', question, re.I)
+            and re.search(r'\b(approv\w*|reject\w*|eligib\w*)\b', question, re.I))
         has_sheet = any(fmt in ('csv', 'xlsx') for fmt in formats.values())
         has_text_document = any(fmt in ('pdf', 'docx') for fmt in formats.values())
         sheet_matches = spreadsheet.matching_cells(question, graph) if has_sheet else []

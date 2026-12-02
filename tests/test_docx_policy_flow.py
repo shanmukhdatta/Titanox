@@ -199,6 +199,13 @@ class DocxPolicyFlowTest(unittest.TestCase):
         self.assertIsNone(decision.get('outcome'))
         self.assertEqual(decision['used_evidence'][0]['source_version_id'], application['version_id'])
 
+        _, person_session = self.request('POST', '/api/sessions', {'question': 'Who approved this application?'})
+        self.request('POST', f"/api/sessions/{person_session['id']}/sources", {
+            'source_version_ids': [policy['version_id'], application['version_id']]})
+        person_decision = self.request('POST', f"/api/sessions/{person_session['id']}/answer", {})[1]
+        self.assertNotEqual(person_decision.get('outcome'), 'approved')
+        self.assertNotIn('Application approved', person_decision['answer'])
+
     def test_additional_unformalized_policy_clause_blocks_approval(self):
         policy, _ = self.upload('policy.docx',
                                 'Approve applications when annual income is at least 50000 USD; otherwise reject.',
@@ -209,6 +216,13 @@ class DocxPolicyFlowTest(unittest.TestCase):
         self.assertIsNone(decision['outcome'])
         self.assertEqual(decision['material_claims'], [])
         self.assertTrue(any(e['text'] == 'Applicants must be residents.' for e in decision['used_evidence']))
+
+        mandatory, _ = self.upload('mandatory-policy.docx',
+                                   'Approve applications when annual income is at least 50000 USD; otherwise reject.',
+                                   'Residency is mandatory.')
+        decision = self.decide(mandatory, application)
+        self.assertEqual(decision['status'], 'indeterminate')
+        self.assertTrue(any(e['text'] == 'Residency is mandatory.' for e in decision['used_evidence']))
 
         exception, _ = self.upload('exception.docx',
                                    'Approve applications when annual income is at least 50000 USD; otherwise reject.',

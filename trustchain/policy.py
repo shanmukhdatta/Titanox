@@ -64,7 +64,7 @@ def decide(question, graph, decision_id, version_ids):
     priority_exceptions = [(region, match) for region, match in exceptions if match]
     exception_ids = {region['id'] for region, _ in priority_exceptions}
     unsupported_rules = [region for region, match in candidates if not match and region['id'] not in exception_ids and
-                         re.search(r'\b(approve|approval|reject|except|unless|must|shall|required|eligible|only)\b',
+                         re.search(r'\b(approve|approval|reject|except|unless|must|shall|required|mandatory|eligible|only)\b',
                                    region['text'], re.I)]
     record = {'id': decision_id, 'selected_source_version_ids': version_ids,
               'graph': graph, 'material_claims': [], 'used_evidence': [],
