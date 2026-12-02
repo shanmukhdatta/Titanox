@@ -202,7 +202,7 @@ def decide(question, graph, decision_id, version_ids):
     return record
 
 
-def region_html(text, filename, paragraph):
+def region_html(text, filename, paragraph, location='paragraph'):
     return ('<!doctype html><meta charset="utf-8"><title>Source passage</title>'
             '<main><h1>Source passage</h1><p><strong>' + html.escape(filename) +
-            '</strong> — paragraph ' + str(paragraph) + '</p><blockquote>' + html.escape(text) + '</blockquote></main>').encode()
+            '</strong> — ' + html.escape(location) + ' ' + str(paragraph) + '</p><blockquote>' + html.escape(text) + '</blockquote></main>').encode()

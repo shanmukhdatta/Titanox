@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from trustchain.evidence import extract_pdf, regions
 from trustchain.policy import extract_docx
+from trustchain import spreadsheet
 
 
 FIELDS = ("title", "issuer", "date", "role", "applicability")
@@ -94,9 +95,14 @@ def add_metadata_version(db, user_id, source_id, updates):
     db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
                (version_id, source_id, user_id, previous["content"], previous["page_count"],
                 previous["extraction_method"], now()))
-    db.execute("""INSERT INTO source_regions (id, source_version_id, page, start_offset, end_offset, text)
-                  SELECT lower(hex(randomblob(16))), ?, page, start_offset, end_offset, text
-                  FROM source_regions WHERE source_version_id = ?""", (version_id, previous["version_id"]))
+    for region in db.execute("""SELECT r.*, c.sheet, c.cell FROM source_regions r
+                                LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
+                                WHERE r.source_version_id = ?""", (previous["version_id"],)).fetchall():
+        region_id = secrets.token_hex(16)
+        db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
+                   (region_id, version_id, region["page"], region["start_offset"], region["end_offset"], region["text"]))
+        if region["cell"]:
+            db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
     details(db, version_id, previous["version_filename"] or previous["original_filename"], metadata)
     return version_id
 
@@ -118,27 +124,32 @@ def replace_file(db, user_id, source_id, filename, encoded):
     previous = current(db, user_id, source_id)
     if not previous:
         return None
-    if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx")) or not isinstance(encoded, str):
-        raise ValueError("Upload a PDF or DOCX file")
+    if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx")) or not isinstance(encoded, str):
+        raise ValueError("Upload a PDF, DOCX, CSV, or XLSX file")
     is_docx = filename.lower().endswith(".docx")
-    if is_docx:
+    is_sheet = filename.lower().endswith((".csv", ".xlsx"))
+    if is_docx or is_sheet:
         try:
             content = base64.b64decode(encoded, validate=True)
-            if len(content) > 5_000_000 or not content.startswith(b"PK"):
+            if len(content) > 5_000_000 or (filename.lower().endswith((".docx", ".xlsx")) and not content.startswith(b"PK")):
                 raise ValueError()
-            pages = extract_docx(content)
+            pages = spreadsheet.extract(filename, content) if is_sheet else extract_docx(content)
         except (ValueError, binascii.Error, OSError, TimeoutError) as exc:
-            raise ValueError("Document could not be extracted; upload a readable DOCX") from exc
+            detail = str(exc) if is_sheet and isinstance(exc, ValueError) else "upload a readable supported file"
+            raise ValueError("Source could not be extracted: " + detail) from exc
     else:
         content, pages = parse_pdf(filename, encoded)
     version_id = secrets.token_hex(16)
     db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
                (version_id, source_id, user_id, content, len(pages),
-                "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", now()))
-    for region in (pages if is_docx else regions(pages)):
+                "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", now()))
+    for region in (pages if is_docx or is_sheet else regions(pages)):
+        region_id = secrets.token_hex(16)
         db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
-                   (secrets.token_hex(16), version_id, region["paragraph" if is_docx else "page"],
-                    region["start"], region["end"], region["text"]))
+                   (region_id, version_id, region["row"] if is_sheet else region["paragraph" if is_docx else "page"],
+                    region.get("start", 0), region.get("end", len(region["text"])), region["text"]))
+        if is_sheet:
+            db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
     details(db, version_id, filename, metadata_for(db, previous["version_id"], previous["original_filename"]))
     return version_id
 

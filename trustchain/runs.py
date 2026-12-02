@@ -22,6 +22,9 @@ def initialize(db):
             id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL,
             status TEXT NOT NULL, occurred_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS run_continuations (
+            run_id TEXT PRIMARY KEY, continued_from_decision_id TEXT NOT NULL
+        );
     """)
 
 
@@ -41,21 +44,26 @@ def view(db, run_id, user_id):
                             (row['decision_id'], user_id)).fetchone()
         if record:
             decision = json.loads(record['record_json'])
+    continuation = db.execute('SELECT continued_from_decision_id FROM run_continuations WHERE run_id = ?',
+                              (run_id,)).fetchone()
     return {
         'id': row['id'], 'session_id': row['session_id'], 'status': row['status'],
         'selected_source_version_ids': json.loads(row['selected_source_version_ids']),
         'decision': decision, 'error': row['error'], 'retry_of': row['retry_of'],
+        'continued_from_decision_id': continuation['continued_from_decision_id'] if continuation else None,
         'created_at': row['created_at'],
         'events': [dict(event) for event in db.execute(
             'SELECT status, occurred_at FROM run_events WHERE run_id = ? ORDER BY id', (run_id,))],
     }
 
 
-def start(db_path, session_id, user_id, source_ids, answer_fn, retry_of=None):
+def start(db_path, session_id, user_id, source_ids, answer_fn, retry_of=None, continued_from=None):
     run_id = secrets.token_hex(16)
     with sqlite3.connect(db_path) as db:
         db.execute('INSERT INTO decision_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
                    (run_id, session_id, user_id, json.dumps(source_ids), 'queued', None, None, retry_of, _now()))
+        if continued_from:
+            db.execute('INSERT INTO run_continuations VALUES (?, ?)', (run_id, continued_from))
         _event(db, run_id, 'queued')
     worker = threading.Thread(target=_execute, args=(db_path, run_id, user_id, answer_fn), daemon=True)
     worker.start()
@@ -77,7 +85,13 @@ def _execute(db_path, run_id, user_id, answer_fn):
                                  (row['session_id'], user_id)).fetchone()
             # This existing answer operation performs graph construction, passage selection,
             # answer formation and decision persistence as one synchronous step.
-            decision = answer_fn(db, user_id, session, json.loads(row['selected_source_version_ids']))
+            continuation = db.execute('SELECT continued_from_decision_id FROM run_continuations WHERE run_id = ?',
+                                      (run_id,)).fetchone()
+            if continuation:
+                decision = answer_fn(db, user_id, session, json.loads(row['selected_source_version_ids']),
+                                     continued_from=continuation['continued_from_decision_id'])
+            else:
+                decision = answer_fn(db, user_id, session, json.loads(row['selected_source_version_ids']))
             with sqlite3.connect(db_path) as check:
                 status = check.execute('SELECT status FROM decision_runs WHERE id = ?', (run_id,)).fetchone()[0]
             if status == 'cancelled':

@@ -24,6 +24,10 @@
     .source-actions button { margin-top: .4rem; }
     #error { color: #a12222; min-height: 1.5rem; }
     [hidden] { display: none !important; }
+    .graph-node { display: block; width: 100%; margin: .35rem 0; text-align: left; background: #e7ecf5; color: #17243a; }
+    .graph-node.active { background: #234fb2; color: white; }
+    .graph-edge { font-size: .9rem; color: #56667d; }
+    #source-region-viewer { width: 100%; min-height: 13rem; border: 1px solid #d9e1ec; }
   </style>
 </head>
 <body>
@@ -46,14 +50,19 @@
       <form id="question-form">
         <label for="question">Question</label>
         <textarea id="question" maxlength="2000" required placeholder="What would you like to decide?"></textarea>
+        <h3>Expected outcome (optional)</h3>
+        <p class="muted">Record a measurable prediction and its conditions before the decision. You can compare it with a later result Source.</p>
+        <label>Metric <input id="prediction-metric" maxlength="80" placeholder="approval status"></label>
+        <label>Expected value <input id="prediction-value" maxlength="200" placeholder="approved"></label>
+        <label>Conditions <input id="prediction-conditions" maxlength="200" placeholder="Applicant income remains 62000 USD"></label>
         <button type="submit">Start session</button>
       </form>
     </section>
     <section class="card">
       <h2>Source library</h2>
       <form id="upload-form">
-        <label for="pdf-file">Upload a selectable-text PDF or DOCX</label>
-        <input id="pdf-file" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+        <label for="pdf-file">Upload a selectable-text PDF, DOCX, CSV, or XLSX</label>
+        <input id="pdf-file" type="file" accept=".pdf,.docx,.csv,.xlsx" required>
         <button type="submit">Upload source</button>
       </form>
       <ul id="source-library"></ul>
@@ -70,19 +79,45 @@
       </div>
       <h3>Answer</h3>
       <p id="answer-text"></p>
+      <div id="prediction-summary"></div>
+      <form id="outcome-form" hidden>
+        <h3>Report a later outcome</h3>
+        <p class="muted">Upload the result record to the Source library above, then select it here. A clear, consistent record can verify an outcome within this workspace; its real-world authenticity is not established.</p>
+        <label>Result Source <select id="outcome-source" required></select></label>
+        <button type="submit">Compare outcome</button>
+      </form>
+      <div id="outcome-results"></div>
       <div id="prerequisites"></div>
+      <form id="continue-form" hidden>
+        <label for="missing-answer">Answer the missing prerequisite, or select and upload a new Source above</label>
+        <input id="missing-answer" type="text" maxlength="2000" placeholder="For example: Annual income: 62000 USD.">
+        <button type="submit">Continue pending decision</button>
+      </form>
       <div id="rule-checks"></div>
       <div id="citations"></div>
       <details id="proof-path"><summary>Proof path</summary><ol id="proof-edges"></ol></details>
       <p id="evidence-request" class="muted"></p>
       <h3>Decision history</h3>
       <div id="decision-history"></div>
+      <section id="decision-inspection" hidden>
+        <h3>Evidence Graph inspection</h3>
+        <p id="inspection-answer"></p>
+        <p id="inspection-checks"></p>
+        <div id="inspection-roles"></div>
+        <h4>Focused Evidence Graph</h4>
+        <p class="muted">Select a claim to highlight its recorded proof path, then select a Source Region to inspect its exact passage.</p>
+        <div id="inspection-graph"></div>
+        <h4>Source Region</h4>
+        <iframe id="source-region-viewer" title="Exact source region"></iframe>
+        <p><a id="download-report">Download readable report</a> · <a id="download-audit">Download versioned JSON audit</a></p>
+      </section>
     </section>
     <section class="card">
       <h2>Previous sessions</h2>
       <ul id="sessions"></ul>
     </section>
   </main>
+  <script src="/static/inspection.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     async function api(path, options = {}) {
@@ -94,6 +129,23 @@
     function error(message = '') { $('error').textContent = message; }
     let currentSession;
     let availableSources = [];
+    async function showOutcomes(decisionId) {
+      const target = $('outcome-results');
+      target.replaceChildren();
+      const { outcomes } = await api(`/api/decisions/${decisionId}/outcomes`);
+      for (const outcome of outcomes) {
+        const item = document.createElement('p');
+        item.textContent = `Result: ${outcome.status}; prediction: ${outcome.prediction_comparison}; original justification: ${outcome.decision_justification}; error cause: ${outcome.error_category}.`;
+        target.append(item);
+        if (outcome.result_evidence) {
+          const link = document.createElement('a');
+          link.href = outcome.result_evidence.viewer_url;
+          link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = `Open result evidence: ${outcome.result_evidence.text}`;
+          target.append(link);
+        }
+      }
+    }
     async function showDecisionHistory(sessionId) {
       const target = $('decision-history');
       target.replaceChildren();
@@ -109,6 +161,18 @@
         versions.className = 'muted';
         versions.textContent = `Source versions: ${(record.selected_source_version_ids || []).join(', ') || 'none'}`;
         article.append(heading, answer, versions);
+        const inspectButton = document.createElement('button');
+        inspectButton.type = 'button';
+        inspectButton.className = 'secondary';
+        inspectButton.textContent = 'Inspect Evidence Graph';
+        inspectButton.addEventListener('click', () => showInspection(record.id).catch(e => error(e.message)));
+        article.append(inspectButton);
+        if (record.continued_from_decision_id) {
+          const prior = decisions.find(item => item.id === record.continued_from_decision_id);
+          const link = document.createElement('p');
+          link.textContent = `Continued from Decision ${decisions.indexOf(prior) + 1}.`;
+          article.append(link);
+        }
         if (i > 0) {
           const button = document.createElement('button');
           button.type = 'button';
@@ -185,8 +249,7 @@
         if (['queued', 'answering'].includes(run.status)) {
           setTimeout(() => watchRun(runId, sessionId), 300);
         } else if (run.status === 'completed') {
-          const session = await api(`/api/sessions/${sessionId}`);
-          showSession(session);
+          await refresh();
         }
       } catch (e) { error(e.message); }
     }
@@ -196,6 +259,21 @@
       $('saved-question').textContent = session.question;
       $('evidence-request').textContent = session.decision.request || '';
       $('answer-text').textContent = session.decision.answer || '';
+      const prediction = session.decision.prediction || session.prediction;
+      $('prediction-summary').textContent = prediction ?
+        `Frozen prediction: ${prediction.metric} = ${prediction.expected_value}. Conditions: ${prediction.conditions}.` : '';
+      $('outcome-form').hidden = !prediction || !session.decision.id;
+      $('outcome-source').replaceChildren();
+      for (const source of availableSources) {
+        const option = document.createElement('option');
+        option.value = source.version_id;
+        option.textContent = `${source.filename} (${source.version_id})`;
+        $('outcome-source').append(option);
+      }
+      $('outcome-results').replaceChildren();
+      if (prediction && session.decision.id) showOutcomes(session.decision.id).catch(e => error(e.message));
+      $('continue-form').hidden = session.decision.status !== 'needs_evidence' || !session.decision.id;
+      $('missing-answer').placeholder = session.decision.prerequisites?.find(item => item.status === 'unknown')?.field || 'Enter the missing fact';
       $('prerequisites').replaceChildren();
       for (const prerequisite of session.decision.prerequisites || []) {
         if (prerequisite.status === 'supported') continue;
@@ -223,7 +301,7 @@
         link.href = evidence.viewer_url;
         link.target = '_blank';
         link.rel = 'noopener';
-        const location = evidence.paragraph ? `paragraph ${evidence.paragraph}` : `page ${evidence.page}`;
+        const location = evidence.cell ? `${evidence.sheet}!${evidence.cell}` : evidence.paragraph ? `paragraph ${evidence.paragraph}` : `page ${evidence.page}`;
         link.textContent = `Open ${evidence.role || 'evidence'} ${location}: ${evidence.text}`;
         const item = document.createElement('p');
         item.append(link);
@@ -246,7 +324,7 @@
         checkbox.type = 'checkbox';
         checkbox.value = source.version_id;
         checkbox.checked = session.selected_source_version_ids.includes(source.version_id);
-        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} ${source.format === 'docx' ? 'passages' : 'pages'}; version ${source.version_id})`));
+        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cells' : source.format === 'docx' ? 'passages' : 'pages'}; version ${source.version_id})`));
         $('source-selection').append(label);
       }
       showDecisionHistory(session.id).catch(e => error(e.message));
@@ -266,7 +344,7 @@
     function sourceEditor(source) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = `${source.filename} — ${source.page_count} ${source.format === 'docx' ? 'passage(s)' : 'page(s)'}, version ${source.version_id}`;
+      summary.textContent = `${source.filename} — ${source.page_count} ${['csv', 'xlsx'].includes(source.format) ? 'cell(s)' : source.format === 'docx' ? 'passage(s)' : 'page(s)'}, version ${source.version_id}`;
       const actions = document.createElement('div');
       actions.className = 'source-actions';
       const metadataForm = document.createElement('form');
@@ -301,7 +379,7 @@
       const replacementLabel = document.createElement('label');
       replacementLabel.textContent = 'Replace file';
       const fileInput = document.createElement('input');
-      fileInput.type = 'file'; fileInput.accept = 'application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'; fileInput.required = true;
+      fileInput.type = 'file'; fileInput.accept = '.pdf,.docx,.csv,.xlsx'; fileInput.required = true;
       replacementLabel.append(fileInput);
       const replaceButton = document.createElement('button');
       replaceButton.textContent = 'Create replacement version';
@@ -393,14 +471,41 @@
         watchRun(run.id, currentSession.id);
       } catch (e) { error(e.message); }
     });
+    $('continue-form').addEventListener('submit', async event => {
+      event.preventDefault(); error();
+      try {
+        const prior = currentSession.decision.id;
+        const selected = [...$('source-selection').querySelectorAll('input:checked')].map(input => input.value);
+        await api(`/api/sessions/${currentSession.id}/sources`, { method: 'POST', body: JSON.stringify({ source_version_ids: selected }) });
+        const answer = $('missing-answer').value.trim();
+        const run = await api(`/api/decisions/${prior}/continue`, { method: 'POST', body: JSON.stringify(answer ? { answer } : {}) });
+        $('missing-answer').value = '';
+        await loadRuns(currentSession.id);
+        watchRun(run.id, currentSession.id);
+      } catch (e) { error(e.message); }
+    });
     $('question-form').addEventListener('submit', async event => {
       event.preventDefault();
       error();
       try {
-        const session = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ question: $('question').value }) });
+        const metric = $('prediction-metric').value.trim();
+        const prediction = metric ? { metric, expected_value: $('prediction-value').value.trim(),
+                                      conditions: $('prediction-conditions').value.trim() } : null;
+        const session = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ question: $('question').value, prediction }) });
         $('question').value = '';
+        $('prediction-metric').value = '';
+        $('prediction-value').value = '';
+        $('prediction-conditions').value = '';
         showSession(session);
         await refresh();
+      } catch (e) { error(e.message); }
+    });
+    $('outcome-form').addEventListener('submit', async event => {
+      event.preventDefault(); error();
+      try {
+        await api(`/api/decisions/${currentSession.decision.id}/outcomes`, { method: 'POST',
+          body: JSON.stringify({ source_version_id: $('outcome-source').value }) });
+        await showOutcomes(currentSession.decision.id);
       } catch (e) { error(e.message); }
     });
     refresh();

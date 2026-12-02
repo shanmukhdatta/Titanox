@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from trustchain.audit import gate, record_factual_search
 from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
 from trustchain.policy import decide as decide_policy, extract_docx, region_html
-from trustchain import source_versions, runs
+from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection
 
 
 STATIC = Path(__file__).parent / "static"
@@ -73,6 +73,9 @@ def _initialize(db_path):
                 page INTEGER NOT NULL, start_offset INTEGER NOT NULL,
                 end_offset INTEGER NOT NULL, text TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS spreadsheet_cells (
+                region_id TEXT PRIMARY KEY, sheet TEXT NOT NULL, cell TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS session_sources (
                 session_id TEXT NOT NULL, source_version_id TEXT NOT NULL,
                 PRIMARY KEY (session_id, source_version_id)
@@ -84,6 +87,7 @@ def _initialize(db_path):
         """)
         source_versions.initialize(db)
         runs.initialize(db)
+        outcomes.initialize(db)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -142,6 +146,7 @@ class AppHandler(BaseHTTPRequestHandler):
     def _session(self, row, db):
         result = {
             "id": row["id"], "question": row["question"], "created_at": row["created_at"],
+            "prediction": outcomes.frozen_prediction(row),
             "decision": {"status": "needs_evidence", "request": row["evidence_request"]},
         }
         decision = db.execute("SELECT record_json FROM decision_records WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", (row["id"],)).fetchone()
@@ -155,14 +160,14 @@ class AppHandler(BaseHTTPRequestHandler):
         return {"id": row["id"], "filename": row["filename"],
                 "version_id": row["version_id"], "page_count": row["page_count"],
                 "status": "ready", "extraction_method": row["extraction_method"],
-                "format": "docx" if row["filename"].lower().endswith(".docx") else "pdf",
+                "format": row["filename"].rsplit(".", 1)[-1].lower(),
                 "metadata": json.loads(row["metadata_json"]) if row["metadata_json"] else
                 {"title": row["filename"], "issuer": "", "date": "", "role": "", "applicability": ""}}
 
     def _source_rows(self, db, user_id):
         return source_versions.latest_rows(db, user_id)
 
-    def _answer(self, db, user_id, session, selected_version_ids=None):
+    def _answer(self, db, user_id, session, selected_version_ids=None, continued_from=None):
         selected = db.execute("""SELECT v.id FROM session_sources ss JOIN source_versions v
                                  ON v.id = ss.source_version_id
                                  WHERE ss.session_id = ? AND v.user_id = ?""",
@@ -175,19 +180,27 @@ class AppHandler(BaseHTTPRequestHandler):
                                    FROM source_versions v JOIN sources s ON s.id = v.source_id
                                    LEFT JOIN source_version_details d ON d.version_id = v.id
                                    WHERE v.id = ?""", (version_id,)).fetchone()
-            formats[version_id] = "docx" if source["filename"].lower().endswith(".docx") else "pdf"
+            formats[version_id] = source["filename"].rsplit(".", 1)[-1].lower()
             graph["nodes"].append({"id": version_id, "type": "source_version"})
-            for row in db.execute("SELECT * FROM source_regions WHERE source_version_id = ?", (version_id,)):
-                location = {"paragraph": row["page"]} if formats[version_id] == "docx" else {"page": row["page"]}
+            for row in db.execute("""SELECT r.*, c.sheet, c.cell FROM source_regions r
+                                     LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
+                                     WHERE r.source_version_id = ?""", (version_id,)):
+                location = ({"sheet": row["sheet"], "cell": row["cell"], "row": row["page"]}
+                            if formats[version_id] in ("csv", "xlsx") else
+                            {"paragraph": row["page"]} if formats[version_id] == "docx" else {"page": row["page"]})
                 graph["nodes"].append({"id": row["id"], "type": "source_region", "source_version_id": version_id,
                                        **location, "start": row["start_offset"],
                                        "end": row["end_offset"], "text": row["text"],
                                        "format": formats[version_id]})
                 graph["edges"].append({"from": version_id, "to": row["id"], "type": "contains"})
         decision_id = secrets.token_hex(16)
-        if "docx" in formats.values():
-            record = gate(decide_policy(session["question"], graph, decision_id, version_ids))
+        if "docx" in formats.values() or any(fmt in ("csv", "xlsx") for fmt in formats.values()):
+            record = gate(decide_policy(session["question"], graph, decision_id, version_ids)
+                          if "docx" in formats.values() else spreadsheet.decide(session["question"], graph, decision_id, version_ids))
+            record["prediction"] = outcomes.frozen_prediction(session)
             record["session_id"] = session["id"]
+            if continued_from:
+                record["continued_from_decision_id"] = continued_from
             record["selected_sources"] = source_versions.selected_sources(db, version_ids)
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
@@ -221,6 +234,9 @@ class AppHandler(BaseHTTPRequestHandler):
             record.update({"status": "needs_evidence", "answer": "No selected PDF passage directly addresses the question. Provide a relevant source or ask a more specific question."})
             graph["nodes"].append({"id": decision_id, "type": "decision"})
         record = gate(record)
+        record["prediction"] = outcomes.frozen_prediction(session)
+        if continued_from:
+            record["continued_from_decision_id"] = continued_from
         db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                    (decision_id, session["id"], user_id, json.dumps(record), _now()))
         return record
@@ -255,6 +271,56 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path.startswith('/api/decisions/') and path.endswith('/outcomes'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            data = self._body()
+            if data is None:
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                try:
+                    result, error = outcomes.report(db, user_id, parts[3], data.get('source_version_id'))
+                except ValueError as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
+                    return
+            if error:
+                self._send(HTTPStatus.NOT_FOUND if result is None else HTTPStatus.CONFLICT, {'error': error})
+            else:
+                self._send(HTTPStatus.CREATED, result)
+            return
+        if path.startswith('/api/decisions/') and path.endswith('/continue'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            data = self._body()
+            if data is None:
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                prior = continuation.pending(db, user_id, parts[3])
+                if prior is None:
+                    self._send(HTTPStatus.NOT_FOUND, {'error': 'Decision not found'})
+                    return
+                if prior is False:
+                    self._send(HTTPStatus.CONFLICT, {'error': 'Decision is not pending'})
+                    return
+                try:
+                    source_ids = continuation.context(db, user_id, prior, data.get('answer'))
+                except ValueError as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
+                    return
+            result = runs.start(self.server.db_path, prior['session_id'], user_id,
+                                source_ids, self._answer, continued_from=parts[3])
+            self._send(HTTPStatus.CREATED, result)
+            return
         if path == "/api/signup":
             self._auth(True)
             return
@@ -266,7 +332,7 @@ class AppHandler(BaseHTTPRequestHandler):
             if len(parts) != 5:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
                 return
-            data = self._body(limit=8_000_000)
+            data = self._body(limit=8_000_000 if parts[4] == "versions" else 65536)
             if data is None:
                 return
             with self._db() as db:
@@ -316,7 +382,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     self._send(HTTPStatus.CONFLICT, {'error': 'Only failed or cancelled runs can be retried'})
                     return
             result = runs.start(self.server.db_path, run['session_id'], user_id,
-                                run['selected_source_version_ids'], self._answer, retry_of=run_id)
+                                run['selected_source_version_ids'], self._answer, retry_of=run_id,
+                                continued_from=run['continued_from_decision_id'])
             self._send(HTTPStatus.CREATED, result)
             return
         if path.startswith('/api/sessions/') and path.endswith('/runs'):
@@ -352,17 +419,20 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             filename = data.get("filename")
             encoded = data.get("content_base64")
-            if not isinstance(filename, str) or not filename.lower().endswith((".pdf", ".docx")) or not isinstance(encoded, str):
-                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF or DOCX file"})
+            if not isinstance(filename, str) or len(filename) > 255 or not filename.lower().endswith((".pdf", ".docx", ".csv", ".xlsx")) or not isinstance(encoded, str):
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF, DOCX, CSV, or XLSX file"})
                 return
+            is_sheet = filename.lower().endswith((".csv", ".xlsx"))
             try:
                 content = base64.b64decode(encoded, validate=True)
                 is_docx = filename.lower().endswith(".docx")
-                if len(content) > 5_000_000 or not content.startswith(b"PK" if is_docx else b"%PDF-"):
+                signature = b"PK" if filename.lower().endswith((".docx", ".xlsx")) else b"%PDF-" if not is_sheet else b""
+                if len(content) > 5_000_000 or not content.startswith(signature):
                     raise ValueError()
-                pages = extract_docx(content) if is_docx else extract_pdf(content)
-            except (ValueError, binascii.Error, OSError, TimeoutError):
-                self._send(HTTPStatus.BAD_REQUEST, {"error": "Document could not be extracted; upload a readable PDF or DOCX"})
+                pages = spreadsheet.extract(filename, content) if is_sheet else extract_docx(content) if is_docx else extract_pdf(content)
+            except (ValueError, binascii.Error, OSError, TimeoutError) as exc:
+                detail = str(exc) if is_sheet and isinstance(exc, ValueError) else "upload a readable supported file"
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Source could not be extracted: " + detail})
                 return
             with self._db() as db:
                 user_id = self._require_user(db)
@@ -371,10 +441,13 @@ class AppHandler(BaseHTTPRequestHandler):
                 source_id, version_id = secrets.token_hex(16), secrets.token_hex(16)
                 db.execute("INSERT INTO sources VALUES (?, ?, ?, ?)", (source_id, user_id, filename, _now()))
                 db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (version_id, source_id, user_id, content, len(pages), "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", _now()))
-                for region in (pages if is_docx else regions(pages)):
+                           (version_id, source_id, user_id, content, len(pages), "CSV UTF-8 cells" if filename.lower().endswith('.csv') else "OOXML cells" if is_sheet else "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", _now()))
+                for region in (pages if is_docx or is_sheet else regions(pages)):
+                    region_id = secrets.token_hex(16)
                     db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
-                               (secrets.token_hex(16), version_id, region["paragraph" if is_docx else "page"], region["start"], region["end"], region["text"]))
+                               (region_id, version_id, region["row"] if is_sheet else region["paragraph" if is_docx else "page"], region.get("start", 0), region.get("end", len(region["text"])), region["text"]))
+                    if is_sheet:
+                        db.execute("INSERT INTO spreadsheet_cells VALUES (?, ?, ?)", (region_id, region["sheet"], region["cell"]))
                 source_versions.details(db, version_id, filename,
                                         {"title": filename, "issuer": "", "date": "", "role": "", "applicability": ""})
                 source = self._source(self._source_rows(db, user_id)[0])
@@ -431,13 +504,20 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.BAD_REQUEST, {"error": "Enter a question of at most 2000 characters"})
                 return
             question = question.strip()
+            try:
+                prediction = outcomes.validate_prediction(data.get('prediction'))
+            except ValueError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
+                return
             with self._db() as db:
                 user_id = self._require_user(db)
                 if not user_id:
                     return
                 session_id = secrets.token_hex(16)
-                db.execute("INSERT INTO decision_sessions VALUES (?, ?, ?, ?, ?)",
+                db.execute("INSERT INTO decision_sessions (id, user_id, question, evidence_request, created_at) VALUES (?, ?, ?, ?, ?)",
                            (session_id, user_id, question, _evidence_request(question), _now()))
+                db.execute('UPDATE decision_sessions SET prediction_json = ? WHERE id = ?',
+                           (json.dumps(prediction) if prediction else None, session_id))
                 row = db.execute("SELECT * FROM decision_sessions WHERE id = ?", (session_id,)).fetchone()
                 result = self._session(row, db)
             self._send(HTTPStatus.CREATED, result)
@@ -446,6 +526,49 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path.startswith('/api/decisions/') and path.endswith('/outcomes'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                reports = outcomes.list_reports(db, user_id, parts[3])
+            self._send(HTTPStatus.NOT_FOUND if reports is None else HTTPStatus.OK,
+                       {'error': 'Decision not found'} if reports is None else {'outcomes': reports})
+            return
+        if path.startswith('/api/decisions/') and path.rsplit('/', 1)[-1] in ('inspection', 'audit.json', 'report.txt'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                row = db.execute('SELECT record_json FROM decision_records WHERE id = ? AND user_id = ?',
+                                 (parts[3], user_id)).fetchone()
+            if row is None:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Decision not found'})
+                return
+            record = json.loads(row['record_json'])
+            if parts[4] == 'inspection':
+                self._send(HTTPStatus.OK, inspection.inspect(record))
+            elif parts[4] == 'audit.json':
+                self._send(HTTPStatus.OK, inspection.audit(record))
+            else:
+                body = inspection.report(record).encode('utf-8')
+                self.send_response(HTTPStatus.OK)
+                self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                self.send_header('Content-Disposition', f'attachment; filename="decision-{parts[3]}.txt"')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.end_headers()
+                self.wfile.write(body)
+            return
         if path.startswith('/api/runs/') or (path.startswith('/api/sessions/') and path.endswith('/runs')):
             with self._db() as db:
                 user_id = self._require_user(db)
@@ -475,6 +598,15 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == '/static/inspection.js':
+            body = (STATIC / 'inspection.js').read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers()
             self.wfile.write(body)
             return
@@ -557,7 +689,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             body = row["content"]
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if row["filename"].lower().endswith(".docx") else "application/pdf")
+            media = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     "csv": "text/csv; charset=utf-8", "pdf": "application/pdf"}
+            self.send_header("Content-Type", media[row["filename"].rsplit(".", 1)[-1].lower()])
             self.send_header("Content-Disposition", "inline")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -570,15 +705,18 @@ class AppHandler(BaseHTTPRequestHandler):
                 user_id = self._require_user(db)
                 if not user_id:
                     return
-                row = db.execute("""SELECT r.text, r.page, COALESCE(d.filename, s.filename) AS filename FROM source_regions r
+                row = db.execute("""SELECT r.text, r.page, c.sheet, c.cell, COALESCE(d.filename, s.filename) AS filename FROM source_regions r
                                     JOIN source_versions v ON v.id = r.source_version_id
                                     JOIN sources s ON s.id = v.source_id
                                     LEFT JOIN source_version_details d ON d.version_id = v.id
+                                    LEFT JOIN spreadsheet_cells c ON c.region_id = r.id
                                     WHERE r.id = ? AND v.user_id = ?""", (region_id, user_id)).fetchone()
             if not row:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "Source region not found"})
                 return
-            body = region_html(row["text"], row["filename"], row["page"])
+            body = (spreadsheet.region_html(row["text"], row["filename"], row["sheet"], row["cell"])
+                    if row["cell"] else region_html(row["text"], row["filename"], row["page"],
+                                                   'paragraph' if row['filename'].lower().endswith('.docx') else 'page'))
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

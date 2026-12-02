@@ -6,5 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Both formats have inspectable cell provenance; extraction failures cannot silently prove a rule.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** f2e216c (CSV/XLSX cell decisions and integration verification)
+
+- [x] Both formats have inspectable cell provenance; extraction failures cannot silently prove a rule.
+- [x] An end-to-end behavior test covers this user flow.
+
+## Integration follow-up
+
+- [ ] A DOCX policy can use a CSV or XLSX application fact from the same Decision Context; both source regions appear in the proof path. This closes the cross-format gap found during integration.

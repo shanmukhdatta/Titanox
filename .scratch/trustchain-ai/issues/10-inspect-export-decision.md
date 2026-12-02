@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Evidence roles are distinguishable; the exports agree with the recorded Decision and checks.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** de28a6788518436b7d14e924906860a29ca93bc0 (inspection and exports integrated with spreadsheet and continuation flows)
+
+- [x] Evidence roles are distinguishable; the exports agree with the recorded Decision and checks.
+- [x] An end-to-end behavior test covers this user flow.

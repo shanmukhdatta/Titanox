@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Prediction precedes Outcome; unverified or conflicting feedback cannot establish a Verified Outcome.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 1b7ec5d2962a6bf9e894a5ec47e78e5d9a919f1f (outcome comparison integrated with decision inspection and exports)
+
+- [x] Prediction precedes Outcome; unverified or conflicting feedback cannot establish a Verified Outcome.
+- [x] An end-to-end behavior test covers this user flow.
