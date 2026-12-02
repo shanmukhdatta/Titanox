@@ -1,5 +1,9 @@
 # TrustChain AI
 
+The [multi-domain acceptance demonstration](docs/multidomain-acceptance.md)
+exercises held-out grant and equipment cases through the public HTTP workflow
+and records the remaining interpretation limits.
+
 This repository contains an offline-first slice of the private decision workspace. It supports account creation, sign-in, private sessions, selectable-text PDF upload, source selection, and a cited quotation answer. A decision record preserves the selected source versions, used passage, and a minimal operational Evidence Graph. The citation opens the original PDF at its page.
 
 The PDF answerer quotes a relevant passage selected by word overlap. For DOCX policy decisions, the app extracts WordprocessingML paragraphs and checks one bounded, complete rule form against an application passage. For example, `Approve applications when annual income is at least 50000 USD; otherwise reject.` and `Annual income: 62000 USD.` produce a cited approval with a graph proof path. The grammar also accepts `at most`, `greater than`, and `less than`, with a matching field and unit. Other policy wording, multiple rules, missing inputs, and contradictory inputs cannot establish an outcome; the decision states the uncertainty. This is a narrow executable grammar, not general natural-language policy interpretation. Scanned PDFs need OCR and are rejected explicitly. PDF extraction uses macOS PDFKit through a Swift helper, so this slice requires macOS and Swift in addition to Python.
@@ -35,10 +39,13 @@ run's saved selection. The browser displays these events and controls.
 
 The current answerer is one synchronous operation. Cancellation is checked
 before and after that operation; it cannot interrupt answer work mid-step.
-Source extraction happens separately during upload. The background thread is
-process-local, so a process crash may leave
-an active run without a terminal event. Worker recovery and finer progress
-stages require a durable queue and a decomposed answer pipeline.
+Source extraction happens separately during upload. Background workers are
+process-local. On server startup, any persisted `queued` or `answering` run
+left by an interrupted process is marked `failed` with a restart reason and a
+new terminal event. Its earlier events and frozen source selection remain
+available, and the owner can retry it. Startup recovery does not resume or
+cancel answer work mid-step; durable execution and finer progress stages
+require a durable queue and a decomposed answer pipeline.
 
 ## Evidence and confidence assessment
 

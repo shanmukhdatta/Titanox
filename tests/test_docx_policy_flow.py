@@ -187,6 +187,29 @@ class DocxPolicyFlowTest(unittest.TestCase):
         self.assertEqual(decision['status'], 'indeterminate')
         self.assertEqual(decision['rule_checks'][0]['status'], 'indeterminate')
 
+    def test_factual_question_does_not_trigger_selected_policy_decision(self):
+        policy, _ = self.upload('policy.docx', 'Approve applications when annual income is at least 50000 USD; otherwise reject.')
+        application, _ = self.upload('application.docx', 'Annual income: 62000 USD.')
+        _, session = self.request('POST', '/api/sessions', {'question': 'What is the annual income?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [policy['version_id'], application['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'answered')
+        self.assertIn('62000', decision['answer'])
+        self.assertIsNone(decision.get('outcome'))
+        self.assertEqual(decision['used_evidence'][0]['source_version_id'], application['version_id'])
+
+    def test_additional_unformalized_policy_clause_blocks_approval(self):
+        policy, _ = self.upload('policy.docx',
+                                'Approve applications when annual income is at least 50000 USD; otherwise reject.',
+                                'Applicants must be residents.')
+        application, _ = self.upload('application.docx', 'Annual income: 62000 USD.')
+        decision = self.decide(policy, application)
+        self.assertEqual(decision['status'], 'indeterminate')
+        self.assertIsNone(decision['outcome'])
+        self.assertEqual(decision['material_claims'], [])
+        self.assertTrue(any(e['text'] == 'Applicants must be residents.' for e in decision['used_evidence']))
+
         exception, _ = self.upload('exception.docx',
                                    'Approve applications when annual income is at least 50000 USD; otherwise reject.',
                                    'Except for applicants with overdue debt, reject.')

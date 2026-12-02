@@ -3,6 +3,7 @@ import io
 import json
 import unittest
 import zipfile
+from test_pdf_flow import PdfFlowTest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -66,6 +67,39 @@ class SpreadsheetFlowTest(unittest.TestCase):
         self.assertEqual(evidence['text'], '450')
         self.assertIn(b'CSV!B2', self.request('GET', evidence['viewer_url'])[1])
         self.assertEqual(self.request('GET', f"/api/source-versions/{source['version_id']}/file"), (200, original))
+
+    def test_lower_ranked_conflicting_cell_blocks_answer(self):
+        _, first = self.upload('first.csv', b'Item,Cost\nParking garage,450\n')
+        _, second = self.upload('second.csv', b'Item,Cost\nParking,600\n')
+        _, session = self.request('POST', '/api/sessions', {'question': 'What is the cost of Parking garage?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [first['version_id'], second['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'indeterminate')
+        self.assertEqual(decision['material_claims'], [])
+        self.assertEqual(len(decision['opposing_evidence']), 2)
+
+    def test_unrelated_selected_sheet_does_not_hide_pdf_fact(self):
+        _, sheet = self.upload('budget.csv', b'Item,Cost\nParking,450\n')
+        _, pdf = self.upload('limits.pdf', PdfFlowTest.pdf('Maximum cost is 500 USD.'))
+        _, session = self.request('POST', '/api/sessions', {'question': 'What is the maximum cost?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [sheet['version_id'], pdf['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'answered')
+        self.assertIn('500 USD', decision['answer'])
+        self.assertEqual(decision['used_evidence'][0]['source_version_id'], pdf['version_id'])
+
+    def test_relevant_sheet_answers_when_unrelated_pdf_is_selected(self):
+        _, sheet = self.upload('budget.csv', b'Item,Cost\nParking,450\n')
+        _, pdf = self.upload('limits.pdf', PdfFlowTest.pdf('Maximum reimbursement is 500 USD.'))
+        _, session = self.request('POST', '/api/sessions', {'question': 'What is the cost of Parking?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [sheet['version_id'], pdf['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'answered')
+        self.assertIn('450', decision['answer'])
+        self.assertEqual(decision['used_evidence'][0]['source_version_id'], sheet['version_id'])
 
     def test_xlsx_upload_select_question_opens_exact_cell(self):
         original = xlsx()

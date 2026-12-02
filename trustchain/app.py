@@ -6,6 +6,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 from datetime import datetime, timezone
@@ -93,6 +94,7 @@ def _initialize(db_path):
         runs.initialize(db)
         outcomes.initialize(db)
         feedback.initialize(db)
+        runs.recover_interrupted(db)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -209,13 +211,17 @@ class AppHandler(BaseHTTPRequestHandler):
                                            "interpretation_status": "failed"} if row["image_width"] is not None else {})})
                 graph["edges"].append({"from": version_id, "to": row["id"], "type": "contains"})
         decision_id = secrets.token_hex(16)
-        if any(visual.is_image('.' + fmt) for fmt in formats.values()):
+        image_ids = [version_id for version_id, fmt in formats.items() if visual.is_image('.' + fmt)]
+        extraction_failures = [{'source_version_id': version_id, 'reason': visual.EXTRACTION_ERROR}
+                               for version_id in image_ids]
+        question = session['question']
+        needs_visual = bool(re.search(r'\b(image|picture|photo|chart|graph|diagram|bar|visual)\b', question, re.I))
+        if image_ids and (needs_visual or len(image_ids) == len(version_ids)):
             record = {"id": decision_id, "session_id": session["id"], "status": "needs_evidence",
                       "answer": visual.EXTRACTION_ERROR, "selected_source_version_ids": version_ids,
                       "selected_sources": source_versions.selected_sources(db, version_ids), "graph": graph,
                       "material_claims": [], "used_evidence": [],
-                      "extraction_failures": [{"source_version_id": version_id, "reason": visual.EXTRACTION_ERROR}
-                                              for version_id, fmt in formats.items() if visual.is_image('.' + fmt)]}
+                      "extraction_failures": extraction_failures}
             graph["nodes"].append({"id": decision_id, "type": "decision"})
             record = gate(record)
             record["prediction"] = outcomes.frozen_prediction(session)
@@ -226,9 +232,20 @@ class AppHandler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
             return record
-        if "docx" in formats.values() or any(fmt in ("csv", "xlsx") for fmt in formats.values()):
-            record = gate(decide_policy(session["question"], graph, decision_id, version_ids)
-                          if "docx" in formats.values() else spreadsheet.decide(session["question"], graph, decision_id, version_ids))
+        policy_question = bool(re.search(r'\b(approv\w*|reject\w*|eligib\w*)\b', question, re.I))
+        has_sheet = any(fmt in ('csv', 'xlsx') for fmt in formats.values())
+        has_text_document = any(fmt in ('pdf', 'docx') for fmt in formats.values())
+        sheet_matches = spreadsheet.matching_cells(question, graph) if has_sheet else []
+        excluded_images = [{'source_region_id': node['id'], 'source_version_id': node['source_version_id'],
+                            'reason': visual.EXTRACTION_ERROR}
+                           for node in graph['nodes'] if node['type'] == 'source_region'
+                           and node.get('interpretation_status') == 'failed']
+        if (policy_question and 'docx' in formats.values()) or (has_sheet and (sheet_matches or not has_text_document)):
+            record = gate(decide_policy(question, graph, decision_id, version_ids)
+                          if policy_question and 'docx' in formats.values() else spreadsheet.decide(question, graph, decision_id, version_ids))
+            if extraction_failures:
+                record['extraction_failures'] = extraction_failures
+                record['excluded_evidence'] = excluded_images
             record["prediction"] = outcomes.frozen_prediction(session)
             record["session_id"] = session["id"]
             if continued_from:
@@ -239,12 +256,23 @@ class AppHandler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
             return record
-        matches = search_regions(session["question"], graph, excluded_region_ids=suppressed_regions)
+        excluded = set(suppressed_regions)
+        if has_sheet and not sheet_matches:
+            excluded.update(node['id'] for node in graph['nodes'] if node['type'] == 'source_region'
+                            and node.get('format') in ('csv', 'xlsx'))
+        if not re.search(r'\b(policy|rule|threshold|requirement)\b', question, re.I):
+            excluded.update(node['id'] for node in graph['nodes'] if node['type'] == 'source_region'
+                            and node.get('format') == 'docx' and
+                            re.search(r'\b(approve|approval|reject|must|shall|required)\b', node['text'], re.I))
+        matches = search_regions(question, graph, excluded_region_ids=excluded)
         region = matches[0] if matches else None
         record = {"id": decision_id, "session_id": session["id"],
                   "selected_source_version_ids": version_ids,
                   "selected_sources": source_versions.selected_sources(db, version_ids), "graph": graph,
                   "material_claims": [], "used_evidence": []}
+        if extraction_failures:
+            record['extraction_failures'] = extraction_failures
+            record['excluded_evidence'] = excluded_images
         disputed = record_factual_search(record, session["question"], matches)
         if disputed:
             record.update({"status": "indeterminate", "answer": "Selected passages conflict on the requested value. Review the cited passages."})
@@ -252,11 +280,13 @@ class AppHandler(BaseHTTPRequestHandler):
             graph["nodes"].append({"id": decision_id, "type": "decision"})
         elif region:
             claim_id = secrets.token_hex(16)
-            url = f'/api/source-versions/{region["source_version_id"]}/file#page={region["page"]}'
+            url = ('/api/source-regions/' + region['id'] if region.get('format') == 'docx' else
+                   f'/api/source-versions/{region["source_version_id"]}/file#page={region["page"]}')
             record.update({"status": "answered", "answer": quote_answer(region)})
             record["used_evidence"].append({"source_region_id": region["id"],
                                             "source_version_id": region["source_version_id"],
-                                            "page": region["page"], "text": region["text"],
+                                            **({'paragraph': region['paragraph']} if 'paragraph' in region else
+                                               {'page': region['page']}), "text": region["text"],
                                             "viewer_url": url, "role": "used"})
             record["material_claims"].append({"id": claim_id, "text": region["text"],
                                                "status": "supported", "source_region_id": region["id"]})

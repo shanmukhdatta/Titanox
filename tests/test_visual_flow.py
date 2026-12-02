@@ -4,6 +4,7 @@ import base64
 import io
 import sqlite3
 import unittest
+from test_pdf_flow import PdfFlowTest
 
 from PIL import Image, ImageDraw
 
@@ -75,6 +76,34 @@ class VisualFlowTest(PdfFlowTest):
         self.request('POST', '/api/signup', {'email': 'other@example.com', 'password': 'another passphrase'})
         self.assertEqual(self.request('GET', f'/api/source-regions/{region_id}')[0], 404)
         self.assertEqual(self.request('GET', f"/api/source-versions/{source['version_id']}/file")[0], 404)
+
+    def test_unreadable_selected_image_does_not_block_independent_pdf_fact(self):
+        self.request('POST', '/api/signup', {'email': 'visual@example.com', 'password': 'private passphrase'})
+        _, image = self.request('POST', '/api/sources', {
+            'filename': 'chart.png', 'content_base64': base64.b64encode(self.chart('PNG')).decode()})
+        _, pdf = self.request('POST', '/api/sources', {
+            'filename': 'report.pdf', 'content_base64': base64.b64encode(self.pdf('Maximum cost is 500 USD.')).decode()})
+        _, session = self.request('POST', '/api/sessions', {'question': 'What is the maximum cost?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [image['version_id'], pdf['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'answered')
+        self.assertIn('500 USD', decision['answer'])
+        self.assertEqual(decision['extraction_failures'][0]['source_version_id'], image['version_id'])
+        self.assertEqual(decision['excluded_evidence'][0]['source_version_id'], image['version_id'])
+
+    def test_visual_question_still_blocks_with_text_source_selected(self):
+        self.request('POST', '/api/signup', {'email': 'visual@example.com', 'password': 'private passphrase'})
+        _, image = self.request('POST', '/api/sources', {
+            'filename': 'chart.jpg', 'content_base64': base64.b64encode(self.chart('JPEG')).decode()})
+        _, pdf = self.request('POST', '/api/sources', {
+            'filename': 'report.pdf', 'content_base64': base64.b64encode(self.pdf('Red bar is higher.')).decode()})
+        _, session = self.request('POST', '/api/sessions', {'question': 'Which bar is higher?'})
+        self.request('POST', f"/api/sessions/{session['id']}/sources", {
+            'source_version_ids': [image['version_id'], pdf['version_id']]})
+        decision = self.request('POST', f"/api/sessions/{session['id']}/answer", {})[1]
+        self.assertEqual(decision['status'], 'needs_evidence')
+        self.assertIn('visual interpretation', decision['answer'].lower())
 
     def test_replacement_image_creates_new_viewable_version(self):
         self.request('POST', '/api/signup', {'email': 'visual@example.com', 'password': 'private passphrase'})

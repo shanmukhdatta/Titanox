@@ -10,6 +10,7 @@ import zipfile
 from decimal import Decimal, InvalidOperation
 
 from trustchain.evidence import STOPWORDS
+from trustchain.audit import evidence_ref
 
 S = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
@@ -163,7 +164,8 @@ def policy_values(graph, field, unit=None, choices=None, excluded_version_ids=()
     return values
 
 
-def decide(question, graph, decision_id, version_ids):
+def matching_cells(question, graph):
+    """Find cells whose named row and column both address the question."""
     cells = [n for n in graph['nodes'] if n['type'] == 'source_region' and n.get('format') in ('csv', 'xlsx')]
     terms = set(re.findall(r'[a-z0-9]+', question.lower())) - STOPWORDS
     by_row = {}
@@ -186,6 +188,11 @@ def decide(question, graph, decision_id, version_ids):
         col_score = len(terms & header_words)
         if row_score and col_score:
             ranked.append((row_score + col_score, cell, header))
+    return ranked
+
+
+def decide(question, graph, decision_id, version_ids):
+    ranked = matching_cells(question, graph)
     record = {'id': decision_id, 'selected_source_version_ids': version_ids, 'graph': graph,
               'material_claims': [], 'used_evidence': [], 'rule_checks': [], 'outcome': None}
     graph['nodes'].append({'id': decision_id, 'type': 'decision'})
@@ -193,7 +200,19 @@ def decide(question, graph, decision_id, version_ids):
         record.update(status='needs_evidence', answer='No selected spreadsheet row and column directly answer the question. Ask about a named row and column or provide a clearer source.')
         return record
     ranked.sort(key=lambda item: item[0], reverse=True)
-    if len(ranked) > 1 and ranked[0][0] == ranked[1][0] and ranked[0][1]['text'] != ranked[1][1]['text']:
+    considered = [evidence_ref(cell) for _, cell, _ in ranked]
+    record['counterevidence_search'] = {'query': question,
+                                        'retrieved_region_ids': [ref['source_region_id'] for ref in considered]}
+    record['considered_evidence'] = considered
+    conflicting = [cell for _, cell, _ in ranked if cell['text'] != ranked[0][1]['text']]
+    if conflicting:
+        record['opposing_evidence'] = [evidence_ref(ranked[0][1]), *[evidence_ref(cell) for cell in conflicting]]
+        record['prerequisites'] = [{'field': question, 'status': 'disputed',
+                                    'source_region_ids': [ref['source_region_id'] for ref in record['opposing_evidence']]}]
+        conflict_id = 'conflict:' + decision_id
+        graph['nodes'].append({'id': conflict_id, 'type': 'conflict', 'status': 'disputed'})
+        graph['edges'].extend({'from': ref['source_region_id'], 'to': conflict_id, 'type': 'opposes'}
+                              for ref in record['opposing_evidence'])
         record.update(status='indeterminate', answer='Selected spreadsheet cells disagree or match equally; review the source cells.')
         return record
     _, cell, header = ranked[0]

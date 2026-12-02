@@ -6,5 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] The demo covers support, violation, conflict, missing facts, correction or abstention, and later Outcome using real operations.
-- [ ] An end-to-end behavior test covers this user flow.
+**Partial implementation:** Public-HTTP held-out cases and a [demo guide](../../../docs/multidomain-acceptance.md) cover two domains and all six file formats, including explicit image-interpretation failure. Full visual semantic reasoning and general natural-language coverage remain unverified.
+
+- [x] The demo covers support, violation, conflict, missing facts, correction or abstention, and later Outcome using real operations.
+- [x] An end-to-end behavior test covers this user flow.
+- [ ] Unfamiliar visual content and policy wording produce grounded semantic decisions across both domains.

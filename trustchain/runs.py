@@ -28,6 +28,18 @@ def initialize(db):
     """)
 
 
+def recover_interrupted(db):
+    """Close runs whose process-local workers cannot survive a server restart."""
+    db.execute('BEGIN IMMEDIATE')
+    rows = db.execute("SELECT id FROM decision_runs WHERE status IN ('queued', 'answering')").fetchall()
+    for row in rows:
+        run_id = row[0]
+        db.execute('UPDATE decision_runs SET error = ? WHERE id = ?',
+                   ('Interrupted by server restart; retry this run.', run_id))
+        _event(db, run_id, 'failed')
+    db.commit()
+
+
 def _event(db, run_id, status):
     db.execute('UPDATE decision_runs SET status = ? WHERE id = ?', (status, run_id))
     db.execute('INSERT INTO run_events (run_id, status, occurred_at) VALUES (?, ?, ?)',
@@ -77,7 +89,7 @@ def _execute(db_path, run_id, user_id, answer_fn):
         with sqlite3.connect(db_path) as db:
             db.row_factory = sqlite3.Row
             row = db.execute('SELECT * FROM decision_runs WHERE id = ?', (run_id,)).fetchone()
-            if row['status'] == 'cancelled':
+            if row['status'] != 'queued':
                 return
             _event(db, run_id, 'answering')
             db.commit()
@@ -94,7 +106,7 @@ def _execute(db_path, run_id, user_id, answer_fn):
                 decision = answer_fn(db, user_id, session, json.loads(row['selected_source_version_ids']))
             with sqlite3.connect(db_path) as check:
                 status = check.execute('SELECT status FROM decision_runs WHERE id = ?', (run_id,)).fetchone()[0]
-            if status == 'cancelled':
+            if status != 'answering':
                 db.rollback()
                 return
             db.execute('UPDATE decision_runs SET decision_id = ? WHERE id = ?', (decision['id'], run_id))
@@ -103,7 +115,7 @@ def _execute(db_path, run_id, user_id, answer_fn):
         # A failed run remains visible; retry creates a new attempt with the same frozen context.
         with sqlite3.connect(db_path) as db:
             row = db.execute('SELECT status FROM decision_runs WHERE id = ?', (run_id,)).fetchone()
-            if row and row[0] != 'cancelled':
+            if row and row[0] in ('queued', 'answering'):
                 db.execute('UPDATE decision_runs SET error = ? WHERE id = ?',
                            (f'{type(exc).__name__}: {exc}', run_id))
                 _event(db, run_id, 'failed')
