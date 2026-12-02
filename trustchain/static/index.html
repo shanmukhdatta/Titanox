@@ -18,6 +18,10 @@
     ul { padding-left: 1.2rem; }
     li { margin: .5rem 0; }
     a { color: #234fb2; }
+    details { border-top: 1px solid #d9e1ec; padding: .5rem 0; }
+    .source-actions { padding: .5rem 0 1rem; }
+    .source-actions form { margin: .6rem 0; }
+    .source-actions button { margin-top: .4rem; }
     #error { color: #a12222; min-height: 1.5rem; }
     [hidden] { display: none !important; }
   </style>
@@ -48,9 +52,9 @@
     <section class="card">
       <h2>Source library</h2>
       <form id="upload-form">
-        <label for="pdf-file">Upload a selectable-text PDF</label>
-        <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
-        <button type="submit">Upload PDF</button>
+        <label for="pdf-file">Upload a selectable-text PDF or DOCX</label>
+        <input id="pdf-file" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+        <button type="submit">Upload source</button>
       </form>
       <ul id="source-library"></ul>
     </section>
@@ -59,11 +63,20 @@
       <p id="saved-question"></p>
       <h3>Select sources for this answer</h3>
       <div id="source-selection"></div>
-      <button id="answer-button" type="button">Answer from selected PDFs</button>
+      <button id="answer-button" type="button">Decide from selected sources</button>
+      <div id="run-controls" aria-live="polite">
+        <h3>Runs</h3>
+        <ul id="runs"></ul>
+      </div>
       <h3>Answer</h3>
       <p id="answer-text"></p>
+      <div id="prerequisites"></div>
+      <div id="rule-checks"></div>
       <div id="citations"></div>
+      <details id="proof-path"><summary>Proof path</summary><ol id="proof-edges"></ol></details>
       <p id="evidence-request" class="muted"></p>
+      <h3>Decision history</h3>
+      <div id="decision-history"></div>
     </section>
     <section class="card">
       <h2>Previous sessions</h2>
@@ -81,21 +94,151 @@
     function error(message = '') { $('error').textContent = message; }
     let currentSession;
     let availableSources = [];
+    async function showDecisionHistory(sessionId) {
+      const target = $('decision-history');
+      target.replaceChildren();
+      const { decisions } = await api(`/api/sessions/${sessionId}/decisions`);
+      for (let i = 0; i < decisions.length; i++) {
+        const record = decisions[i];
+        const article = document.createElement('article');
+        const heading = document.createElement('strong');
+        heading.textContent = `Decision ${i + 1}: ${record.status}`;
+        const answer = document.createElement('p');
+        answer.textContent = record.answer || '';
+        const versions = document.createElement('p');
+        versions.className = 'muted';
+        versions.textContent = `Source versions: ${(record.selected_source_version_ids || []).join(', ') || 'none'}`;
+        article.append(heading, answer, versions);
+        if (i > 0) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'secondary';
+          button.textContent = 'Compare with previous decision';
+          const result = document.createElement('p');
+          button.addEventListener('click', async () => {
+            try {
+              const comparison = await api(`/api/decisions/${decisions[i - 1].id}/compare/${record.id}`);
+              const changes = comparison.source_changes.map(change =>
+                `${change.from_version_id || 'none'} → ${change.to_version_id || 'none'}`);
+              result.textContent = `Source changes: ${changes.join('; ') || 'none'}. Answer changed: ${comparison.answer_changed ? 'yes' : 'no'}.`;
+            } catch (e) { error(e.message); }
+          });
+          article.append(button, result);
+        }
+        target.append(article);
+      }
+    }
+    let watchedRun;
+    function renderRuns(runs) {
+      $('runs').replaceChildren();
+      for (const run of runs) {
+        const item = document.createElement('li');
+        const status = document.createElement('span');
+        status.textContent = `${run.status} — ${run.events.map(event => event.status).join(' → ')}`;
+        item.append(status);
+        const sources = document.createElement('div');
+        sources.className = 'muted';
+        sources.textContent = `Selected source versions: ${run.selected_source_version_ids.join(', ') || 'none'}`;
+        item.append(sources);
+        if (run.error) item.append(document.createTextNode(`: ${run.error}`));
+        if (['queued', 'answering'].includes(run.status)) {
+          const cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.className = 'secondary';
+          cancel.textContent = 'Cancel run';
+          cancel.addEventListener('click', async () => {
+            try {
+              await api(`/api/runs/${run.id}/cancel`, { method: 'POST', body: '{}' });
+              await loadRuns(currentSession.id);
+            } catch (e) { error(e.message); }
+          });
+          item.append(document.createTextNode(' '), cancel);
+        }
+        if (['failed', 'cancelled'].includes(run.status)) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'secondary';
+          retry.textContent = 'Retry run';
+          retry.addEventListener('click', async () => {
+            try {
+              const next = await api(`/api/runs/${run.id}/retry`, { method: 'POST', body: '{}' });
+              await loadRuns(currentSession.id);
+              watchRun(next.id, currentSession.id);
+            } catch (e) { error(e.message); }
+          });
+          item.append(document.createTextNode(' '), retry);
+        }
+        $('runs').append(item);
+      }
+    }
+    async function loadRuns(sessionId) {
+      const { runs } = await api(`/api/sessions/${sessionId}/runs`);
+      if (currentSession && currentSession.id === sessionId) renderRuns(runs);
+      return runs;
+    }
+    async function watchRun(runId, sessionId) {
+      watchedRun = runId;
+      try {
+        const run = await api(`/api/runs/${runId}`);
+        if (!currentSession || currentSession.id !== sessionId || watchedRun !== runId) return;
+        await loadRuns(sessionId);
+        if (['queued', 'answering'].includes(run.status)) {
+          setTimeout(() => watchRun(runId, sessionId), 300);
+        } else if (run.status === 'completed') {
+          const session = await api(`/api/sessions/${sessionId}`);
+          showSession(session);
+        }
+      } catch (e) { error(e.message); }
+    }
     function showSession(session) {
       currentSession = session;
       $('current-session').hidden = false;
       $('saved-question').textContent = session.question;
       $('evidence-request').textContent = session.decision.request || '';
       $('answer-text').textContent = session.decision.answer || '';
+      $('prerequisites').replaceChildren();
+      for (const prerequisite of session.decision.prerequisites || []) {
+        if (prerequisite.status === 'supported') continue;
+        const item = document.createElement('p');
+        item.textContent = `${prerequisite.field}: ${prerequisite.status}.`;
+        $('prerequisites').append(item);
+      }
+      $('rule-checks').replaceChildren();
+      for (const check of session.decision.rule_checks || []) {
+        const item = document.createElement('p');
+        if (check.kind === 'priority') {
+          item.textContent = `Priority check: ${check.status}. ${check.reason || (check.status === 'satisfied' ? 'The cited exception overrides the approval rule.' : 'No priority override applies.')}`;
+        } else if (check.kind === 'exception') {
+          item.textContent = `Exception check: ${check.status}. ${check.field}: ${check.observed_value ?? 'unknown'}. ${check.reason || ''}`;
+        } else if (check.field) {
+          item.textContent = `Rule check: ${check.status}. ${check.field}: ${check.observed_value ?? 'unknown'} ${check.unit} ${check.operator} ${check.threshold} ${check.unit}.`;
+        } else {
+          item.textContent = `Rule check: ${check.status}. ${check.reason || ''}`;
+        }
+        $('rule-checks').append(item);
+      }
       $('citations').replaceChildren();
       for (const evidence of session.decision.used_evidence || []) {
         const link = document.createElement('a');
         link.href = evidence.viewer_url;
         link.target = '_blank';
         link.rel = 'noopener';
-        link.textContent = `Open ${evidence.page === 1 ? 'page 1' : 'page ' + evidence.page}: ${evidence.text}`;
-        $('citations').append(link);
+        const location = evidence.paragraph ? `paragraph ${evidence.paragraph}` : `page ${evidence.page}`;
+        link.textContent = `Open ${evidence.role || 'evidence'} ${location}: ${evidence.text}`;
+        const item = document.createElement('p');
+        item.append(link);
+        $('citations').append(item);
       }
+      const graph = session.decision.graph || { nodes: [], edges: [] };
+      const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+      $('proof-edges').replaceChildren();
+      for (const edge of graph.edges.filter(edge => edge.type !== 'contains')) {
+        const from = nodes.get(edge.from), to = nodes.get(edge.to);
+        const item = document.createElement('li');
+        item.textContent = `${from?.type || 'source'} ${edge.type} ${to?.type || 'decision'}`;
+        $('proof-edges').append(item);
+      }
+      $('proof-path').hidden = !graph.edges.some(edge => edge.type !== 'contains');
       $('source-selection').replaceChildren();
       for (const source of availableSources) {
         const label = document.createElement('label');
@@ -103,10 +246,84 @@
         checkbox.type = 'checkbox';
         checkbox.value = source.version_id;
         checkbox.checked = session.selected_source_version_ids.includes(source.version_id);
-        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} pages)`));
+        label.append(checkbox, document.createTextNode(`${source.filename} (${source.page_count} ${source.format === 'docx' ? 'passages' : 'pages'}; version ${source.version_id})`));
         $('source-selection').append(label);
       }
+      showDecisionHistory(session.id).catch(e => error(e.message));
       location.hash = session.id;
+      loadRuns(session.id).then(runs => {
+        const active = runs.find(run => ['queued', 'answering'].includes(run.status));
+        if (active) watchRun(active.id, session.id);
+      }).catch(e => error(e.message));
+    }
+    function fileBase64(file) {
+      return file.arrayBuffer().then(buffer => {
+        let binary = '';
+        for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      });
+    }
+    function sourceEditor(source) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = `${source.filename} — ${source.page_count} ${source.format === 'docx' ? 'passage(s)' : 'page(s)'}, version ${source.version_id}`;
+      const actions = document.createElement('div');
+      actions.className = 'source-actions';
+      const metadataForm = document.createElement('form');
+      const fields = ['title', 'issuer', 'date', 'role', 'applicability'];
+      const controls = {};
+      for (const field of fields) {
+        const label = document.createElement('label');
+        label.textContent = field[0].toUpperCase() + field.slice(1);
+        const input = document.createElement('input');
+        input.value = source.metadata[field] || '';
+        input.maxLength = 300;
+        controls[field] = input;
+        label.append(input);
+        metadataForm.append(label);
+      }
+      const save = document.createElement('button');
+      save.textContent = 'Save source details as new version';
+      metadataForm.append(save);
+      metadataForm.addEventListener('submit', async event => {
+        event.preventDefault(); error();
+        try {
+          const body = Object.fromEntries(fields.map(field => [field, controls[field].value]));
+          const updated = await api(`/api/sources/${source.id}/metadata`, { method: 'POST', body: JSON.stringify(body) });
+          if (currentSession && currentSession.selected_source_version_ids.includes(source.version_id)) {
+            const selected = currentSession.selected_source_version_ids.map(id => id === source.version_id ? updated.version_id : id);
+            await api(`/api/sessions/${currentSession.id}/sources`, { method: 'POST', body: JSON.stringify({ source_version_ids: selected }) });
+          }
+          await refresh();
+        } catch (e) { error(e.message); }
+      });
+      const replacement = document.createElement('form');
+      const replacementLabel = document.createElement('label');
+      replacementLabel.textContent = 'Replace file';
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file'; fileInput.accept = 'application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'; fileInput.required = true;
+      replacementLabel.append(fileInput);
+      const replaceButton = document.createElement('button');
+      replaceButton.textContent = 'Create replacement version';
+      replacement.append(replacementLabel, replaceButton);
+      replacement.addEventListener('submit', async event => {
+        event.preventDefault(); error();
+        try {
+          const file = fileInput.files[0];
+          if (!file) return;
+          const updated = await api(`/api/sources/${source.id}/versions`, { method: 'POST', body: JSON.stringify({
+            filename: file.name, content_base64: await fileBase64(file)
+          }) });
+          if (currentSession && currentSession.selected_source_version_ids.includes(source.version_id)) {
+            const selected = currentSession.selected_source_version_ids.map(id => id === source.version_id ? updated.version_id : id);
+            await api(`/api/sessions/${currentSession.id}/sources`, { method: 'POST', body: JSON.stringify({ source_version_ids: selected }) });
+          }
+          await refresh();
+        } catch (e) { error(e.message); }
+      });
+      actions.append(metadataForm, replacement);
+      details.append(summary, actions);
+      return details;
     }
     async function refresh() {
       try {
@@ -119,7 +336,7 @@
         $('source-library').replaceChildren();
         for (const source of sources) {
           const item = document.createElement('li');
-          item.textContent = `${source.filename} — ${source.page_count} page(s), ready`;
+          item.append(sourceEditor(source));
           $('source-library').append(item);
         }
         const { sessions } = await api('/api/sessions');
@@ -159,11 +376,8 @@
       try {
         const file = $('pdf-file').files[0];
         if (!file) return;
-        const buffer = new Uint8Array(await file.arrayBuffer());
-        let binary = '';
-        for (const byte of buffer) binary += String.fromCharCode(byte);
         await api('/api/sources', { method: 'POST', body: JSON.stringify({
-          filename: file.name, content_base64: btoa(binary)
+          filename: file.name, content_base64: await fileBase64(file)
         }) });
         $('pdf-file').value = '';
         await refresh();
@@ -174,8 +388,9 @@
       try {
         const selected = [...$('source-selection').querySelectorAll('input:checked')].map(input => input.value);
         await api(`/api/sessions/${currentSession.id}/sources`, { method: 'POST', body: JSON.stringify({ source_version_ids: selected }) });
-        await api(`/api/sessions/${currentSession.id}/answer`, { method: 'POST', body: '{}' });
-        await refresh();
+        const run = await api(`/api/sessions/${currentSession.id}/runs`, { method: 'POST', body: '{}' });
+        await loadRuns(currentSession.id);
+        watchRun(run.id, currentSession.id);
       } catch (e) { error(e.message); }
     });
     $('question-form').addEventListener('submit', async event => {

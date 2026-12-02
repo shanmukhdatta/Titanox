@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Earlier records retain original Source Versions; the new Decision shows what changed.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 71754a4 (including DOCX replacement integration)
+
+- [x] Earlier records retain original Source Versions; the new Decision shows what changed.
+- [x] An end-to-end behavior test covers this user flow.

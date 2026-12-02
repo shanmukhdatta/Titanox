@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Progress reflects actual operations; cancelled and failed runs remain inspectable.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** fd421d2 (including DOCX, source-version, and privacy integration)
+
+- [x] Progress reflects actual operations; cancelled and failed runs remain inspectable.
+- [x] An end-to-end behavior test covers this user flow.

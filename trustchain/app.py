@@ -15,7 +15,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from trustchain.evidence import choose_region, extract_pdf, quote_answer, regions
+from trustchain.audit import gate, record_factual_search
+from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
+from trustchain.policy import decide as decide_policy, extract_docx, region_html
+from trustchain import source_versions, runs
 
 
 STATIC = Path(__file__).parent / "static"
@@ -79,6 +82,8 @@ def _initialize(db_path):
                 record_json TEXT NOT NULL, created_at TEXT NOT NULL
             );
         """)
+        source_versions.initialize(db)
+        runs.initialize(db)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -149,33 +154,56 @@ class AppHandler(BaseHTTPRequestHandler):
     def _source(self, row):
         return {"id": row["id"], "filename": row["filename"],
                 "version_id": row["version_id"], "page_count": row["page_count"],
-                "status": "ready", "extraction_method": row["extraction_method"]}
+                "status": "ready", "extraction_method": row["extraction_method"],
+                "format": "docx" if row["filename"].lower().endswith(".docx") else "pdf",
+                "metadata": json.loads(row["metadata_json"]) if row["metadata_json"] else
+                {"title": row["filename"], "issuer": "", "date": "", "role": "", "applicability": ""}}
 
     def _source_rows(self, db, user_id):
-        return db.execute("""SELECT s.*, v.id AS version_id, v.page_count, v.extraction_method
-                             FROM sources s JOIN source_versions v ON v.source_id = s.id
-                             WHERE s.user_id = ? ORDER BY s.created_at DESC, s.id DESC""", (user_id,)).fetchall()
+        return source_versions.latest_rows(db, user_id)
 
-    def _answer(self, db, user_id, session):
+    def _answer(self, db, user_id, session, selected_version_ids=None):
         selected = db.execute("""SELECT v.id FROM session_sources ss JOIN source_versions v
                                  ON v.id = ss.source_version_id
                                  WHERE ss.session_id = ? AND v.user_id = ?""",
                               (session["id"], user_id)).fetchall()
-        version_ids = [row["id"] for row in selected]
+        version_ids = [row["id"] for row in selected] if selected_version_ids is None else selected_version_ids
         graph = {"nodes": [], "edges": []}
+        formats = {}
         for version_id in version_ids:
+            source = db.execute("""SELECT COALESCE(d.filename, s.filename) AS filename
+                                   FROM source_versions v JOIN sources s ON s.id = v.source_id
+                                   LEFT JOIN source_version_details d ON d.version_id = v.id
+                                   WHERE v.id = ?""", (version_id,)).fetchone()
+            formats[version_id] = "docx" if source["filename"].lower().endswith(".docx") else "pdf"
             graph["nodes"].append({"id": version_id, "type": "source_version"})
             for row in db.execute("SELECT * FROM source_regions WHERE source_version_id = ?", (version_id,)):
+                location = {"paragraph": row["page"]} if formats[version_id] == "docx" else {"page": row["page"]}
                 graph["nodes"].append({"id": row["id"], "type": "source_region", "source_version_id": version_id,
-                                       "page": row["page"], "start": row["start_offset"],
-                                       "end": row["end_offset"], "text": row["text"]})
+                                       **location, "start": row["start_offset"],
+                                       "end": row["end_offset"], "text": row["text"],
+                                       "format": formats[version_id]})
                 graph["edges"].append({"from": version_id, "to": row["id"], "type": "contains"})
-        region = choose_region(session["question"], graph)
         decision_id = secrets.token_hex(16)
+        if "docx" in formats.values():
+            record = gate(decide_policy(session["question"], graph, decision_id, version_ids))
+            record["session_id"] = session["id"]
+            record["selected_sources"] = source_versions.selected_sources(db, version_ids)
+            db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
+                       (decision_id, session["id"], user_id, json.dumps(record), _now()))
+            return record
+        matches = search_regions(session["question"], graph)
+        region = matches[0] if matches else None
         record = {"id": decision_id, "session_id": session["id"],
-                  "selected_source_version_ids": version_ids, "graph": graph,
+                  "selected_source_version_ids": version_ids,
+                  "selected_sources": source_versions.selected_sources(db, version_ids), "graph": graph,
                   "material_claims": [], "used_evidence": []}
-        if region:
+        disputed = record_factual_search(record, session["question"], matches)
+        if disputed:
+            record.update({"status": "indeterminate", "answer": "Selected passages conflict on the requested value. Review the cited passages."})
+            record["used_evidence"] = [dict(ref, role="conflicting_passage") for ref in record["opposing_evidence"]]
+            graph["nodes"].append({"id": decision_id, "type": "decision"})
+        elif region:
             claim_id = secrets.token_hex(16)
             url = f'/api/source-versions/{region["source_version_id"]}/file#page={region["page"]}'
             record.update({"status": "answered", "answer": quote_answer(region)})
@@ -192,6 +220,7 @@ class AppHandler(BaseHTTPRequestHandler):
         else:
             record.update({"status": "needs_evidence", "answer": "No selected PDF passage directly addresses the question. Provide a relevant source or ask a more specific question."})
             graph["nodes"].append({"id": decision_id, "type": "decision"})
+        record = gate(record)
         db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                    (decision_id, session["id"], user_id, json.dumps(record), _now()))
         return record
@@ -232,6 +261,88 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/signin":
             self._auth(False)
             return
+        if path.startswith("/api/sources/") and (path.endswith("/metadata") or path.endswith("/versions")):
+            parts = path.split("/")
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+                return
+            data = self._body(limit=8_000_000)
+            if data is None:
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                if not source_versions.current(db, user_id, parts[3]):
+                    self._send(HTTPStatus.NOT_FOUND, {"error": "Source not found"})
+                    return
+                try:
+                    if parts[4] == "metadata":
+                        source_versions.add_metadata_version(db, user_id, parts[3], data)
+                    else:
+                        source_versions.replace_file(db, user_id, parts[3], data.get("filename"), data.get("content_base64"))
+                except ValueError as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                row = next(row for row in self._source_rows(db, user_id) if row["id"] == parts[3])
+                result = self._source(row)
+            self._send(HTTPStatus.CREATED, result)
+            return
+        if path.startswith('/api/runs/') and (path.endswith('/cancel') or path.endswith('/retry')):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            data = self._body()
+            if data is None:
+                return
+            run_id, action = parts[3:5]
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                run = runs.view(db, run_id, user_id)
+                if run is None:
+                    self._send(HTTPStatus.NOT_FOUND, {'error': 'Run not found'})
+                    return
+                if action == 'cancel':
+                    if run['status'] not in ('queued', 'answering'):
+                        self._send(HTTPStatus.CONFLICT, {'error': 'Run is no longer active'})
+                        return
+                    result = runs.cancel(db, run_id, user_id)
+                    self._send(HTTPStatus.OK, result)
+                    return
+                if run['status'] not in ('failed', 'cancelled'):
+                    self._send(HTTPStatus.CONFLICT, {'error': 'Only failed or cancelled runs can be retried'})
+                    return
+            result = runs.start(self.server.db_path, run['session_id'], user_id,
+                                run['selected_source_version_ids'], self._answer, retry_of=run_id)
+            self._send(HTTPStatus.CREATED, result)
+            return
+        if path.startswith('/api/sessions/') and path.endswith('/runs'):
+            parts = path.split('/')
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+                return
+            data = self._body()
+            if data is None:
+                return
+            session_id = parts[3]
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                session = db.execute('SELECT * FROM decision_sessions WHERE id = ? AND user_id = ?',
+                                     (session_id, user_id)).fetchone()
+                if session is None:
+                    self._send(HTTPStatus.NOT_FOUND, {'error': 'Session not found'})
+                    return
+                source_ids = [row['source_version_id'] for row in db.execute(
+                    'SELECT source_version_id FROM session_sources WHERE session_id = ? ORDER BY source_version_id',
+                    (session_id,))]
+            result = runs.start(self.server.db_path, session_id, user_id, source_ids, self._answer)
+            self._send(HTTPStatus.CREATED, result)
+            return
         if path == "/api/sources":
             with self._db() as db:
                 if not self._require_user(db):
@@ -241,16 +352,17 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             filename = data.get("filename")
             encoded = data.get("content_base64")
-            if not isinstance(filename, str) or not filename.lower().endswith(".pdf") or not isinstance(encoded, str):
-                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF file"})
+            if not isinstance(filename, str) or not filename.lower().endswith((".pdf", ".docx")) or not isinstance(encoded, str):
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Upload a PDF or DOCX file"})
                 return
             try:
                 content = base64.b64decode(encoded, validate=True)
-                if len(content) > 5_000_000 or not content.startswith(b"%PDF-"):
+                is_docx = filename.lower().endswith(".docx")
+                if len(content) > 5_000_000 or not content.startswith(b"PK" if is_docx else b"%PDF-"):
                     raise ValueError()
-                pages = extract_pdf(content)
+                pages = extract_docx(content) if is_docx else extract_pdf(content)
             except (ValueError, binascii.Error, OSError, TimeoutError):
-                self._send(HTTPStatus.BAD_REQUEST, {"error": "PDF could not be extracted; upload a selectable-text PDF"})
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Document could not be extracted; upload a readable PDF or DOCX"})
                 return
             with self._db() as db:
                 user_id = self._require_user(db)
@@ -259,10 +371,12 @@ class AppHandler(BaseHTTPRequestHandler):
                 source_id, version_id = secrets.token_hex(16), secrets.token_hex(16)
                 db.execute("INSERT INTO sources VALUES (?, ?, ?, ?)", (source_id, user_id, filename, _now()))
                 db.execute("INSERT INTO source_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (version_id, source_id, user_id, content, len(pages), "PDFKit selectable text", _now()))
-                for region in regions(pages):
+                           (version_id, source_id, user_id, content, len(pages), "WordprocessingML paragraphs" if is_docx else "PDFKit selectable text", _now()))
+                for region in (pages if is_docx else regions(pages)):
                     db.execute("INSERT INTO source_regions VALUES (?, ?, ?, ?, ?, ?)",
-                               (secrets.token_hex(16), version_id, region["page"], region["start"], region["end"], region["text"]))
+                               (secrets.token_hex(16), version_id, region["paragraph" if is_docx else "page"], region["start"], region["end"], region["text"]))
+                source_versions.details(db, version_id, filename,
+                                        {"title": filename, "issuer": "", "date": "", "role": "", "applicability": ""})
                 source = self._source(self._source_rows(db, user_id)[0])
             self._send(HTTPStatus.CREATED, source)
             return
@@ -332,6 +446,29 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path.startswith('/api/runs/') or (path.startswith('/api/sessions/') and path.endswith('/runs')):
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                if path.startswith('/api/runs/'):
+                    run = runs.view(db, path.split('/')[3], user_id)
+                    if run is None:
+                        self._send(HTTPStatus.NOT_FOUND, {'error': 'Run not found'})
+                        return
+                    self._send(HTTPStatus.OK, run)
+                    return
+                session_id = path.split('/')[3]
+                session = db.execute('SELECT id FROM decision_sessions WHERE id = ? AND user_id = ?',
+                                     (session_id, user_id)).fetchone()
+                if session is None:
+                    self._send(HTTPStatus.NOT_FOUND, {'error': 'Session not found'})
+                    return
+                ids = [row['id'] for row in db.execute(
+                    'SELECT id FROM decision_runs WHERE session_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC',
+                    (session_id, user_id))]
+                self._send(HTTPStatus.OK, {'runs': [runs.view(db, run_id, user_id) for run_id in ids]})
+                return
         if path == "/":
             body = (STATIC / "index.html").read_bytes()
             self.send_response(HTTPStatus.OK)
@@ -357,6 +494,41 @@ class AppHandler(BaseHTTPRequestHandler):
                 result = {"sources": [self._source(row) for row in self._source_rows(db, user_id)]}
             self._send(HTTPStatus.OK, result)
             return
+        if path.startswith("/api/sources/") and path.endswith("/versions"):
+            parts = path.split("/")
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                versions = source_versions.list_versions(db, user_id, parts[3])
+            if versions is None:
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Source not found"})
+            else:
+                self._send(HTTPStatus.OK, {"versions": versions})
+            return
+        if path.startswith("/api/decisions/") and "/compare/" in path:
+            parts = path.split("/")
+            if len(parts) != 6 or parts[4] != "compare":
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                rows = [db.execute("SELECT record_json FROM decision_records WHERE id = ? AND user_id = ?",
+                                   (decision_id, user_id)).fetchone() for decision_id in (parts[3], parts[5])]
+            if any(row is None for row in rows):
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Decision not found"})
+                return
+            earlier, later = (json.loads(row["record_json"]) for row in rows)
+            if earlier["session_id"] != later["session_id"]:
+                self._send(HTTPStatus.BAD_REQUEST, {"error": "Decisions belong to different sessions"})
+                return
+            self._send(HTTPStatus.OK, source_versions.compare(earlier, later))
+            return
         if path.startswith("/api/decisions/"):
             decision_id = path.removeprefix("/api/decisions/")
             with self._db() as db:
@@ -376,18 +548,62 @@ class AppHandler(BaseHTTPRequestHandler):
                 user_id = self._require_user(db)
                 if not user_id:
                     return
-                row = db.execute("SELECT content FROM source_versions WHERE id = ? AND user_id = ?", (version_id, user_id)).fetchone()
+                row = db.execute("""SELECT v.content, COALESCE(d.filename, s.filename) AS filename
+                                    FROM source_versions v JOIN sources s ON s.id = v.source_id
+                                    LEFT JOIN source_version_details d ON d.version_id = v.id
+                                    WHERE v.id = ? AND v.user_id = ?""", (version_id, user_id)).fetchone()
             if not row:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "Source not found"})
                 return
             body = row["content"]
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if row["filename"].lower().endswith(".docx") else "application/pdf")
             self.send_header("Content-Disposition", "inline")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
+            return
+        if path.startswith("/api/source-regions/"):
+            region_id = path.removeprefix("/api/source-regions/")
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                row = db.execute("""SELECT r.text, r.page, COALESCE(d.filename, s.filename) AS filename FROM source_regions r
+                                    JOIN source_versions v ON v.id = r.source_version_id
+                                    JOIN sources s ON s.id = v.source_id
+                                    LEFT JOIN source_version_details d ON d.version_id = v.id
+                                    WHERE r.id = ? AND v.user_id = ?""", (region_id, user_id)).fetchone()
+            if not row:
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Source region not found"})
+                return
+            body = region_html(row["text"], row["filename"], row["page"])
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/api/sessions/") and path.endswith("/decisions"):
+            parts = path.split("/")
+            if len(parts) != 5:
+                self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+                return
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                session = db.execute("SELECT id FROM decision_sessions WHERE id = ? AND user_id = ?",
+                                     (parts[3], user_id)).fetchone()
+                if not session:
+                    self._send(HTTPStatus.NOT_FOUND, {"error": "Session not found"})
+                    return
+                rows = db.execute("""SELECT record_json FROM decision_records
+                                     WHERE session_id = ? AND user_id = ? ORDER BY rowid""",
+                                  (parts[3], user_id)).fetchall()
+            self._send(HTTPStatus.OK, {"decisions": [json.loads(row["record_json"]) for row in rows]})
             return
         if path == "/api/sessions" or path.startswith("/api/sessions/"):
             with self._db() as db:

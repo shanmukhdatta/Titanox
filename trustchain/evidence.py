@@ -39,8 +39,8 @@ def regions(pages):
                        "end": match.end(), "text": passage}
 
 
-def choose_region(question, graph):
-    """Retrieve through the graph's Source Region nodes; no source-free claims."""
+def search_regions(question, graph):
+    """Return all overlapping Source Regions, ordered by question-term overlap."""
     terms = set(re.findall(r"[a-z0-9]+", question.lower())) - STOPWORDS
     scored = []
     for node in graph["nodes"]:
@@ -50,7 +50,13 @@ def choose_region(question, graph):
         score = len(terms & words)
         if score:
             scored.append((score, node))
-    return max(scored, key=lambda item: item[0])[1] if scored else None
+    return [node for _, node in sorted(scored, key=lambda item: -item[0])]
+
+
+def choose_region(question, graph):
+    """Retrieve through the graph's Source Region nodes; no source-free claims."""
+    matches = search_regions(question, graph)
+    return matches[0] if matches else None
 
 
 def quote_answer(region):

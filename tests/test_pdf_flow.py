@@ -132,3 +132,55 @@ class PdfFlowTest(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(self.request('POST', f"/api/sessions/{session['id']}/sources", {'source_version_ids': [source['version_id']]})[0], 400)
         self.assertEqual(self.request('GET', f"/api/source-versions/{source['version_id']}/file", cookie=alice_cookie)[0], 200)
+
+    def test_correct_replace_rerun_and_compare_preserves_prior_decision(self):
+        self.request('POST', '/api/signup', {'email': 'a@example.com', 'password': 'private passphrase'})
+        old_pdf = self.pdf('Policy: maximum cost is 500 USD.')
+        status, source = self.request('POST', '/api/sources', {
+            'filename': 'policy.pdf', 'content_base64': base64.b64encode(old_pdf).decode()})
+        self.assertEqual(status, 201)
+        status, corrected = self.request('POST', f"/api/sources/{source['id']}/metadata", {
+            'title': 'Purchasing policy', 'issuer': 'Finance', 'date': '2026-01-01',
+            'role': 'policy', 'applicability': 'All purchases'})
+        self.assertEqual(status, 201)
+        self.assertNotEqual(corrected['version_id'], source['version_id'])
+        self.assertEqual(corrected['metadata']['issuer'], 'Finance')
+        self.assertEqual(self.request('GET', '/api/sources')[1]['sources'][0]['version_id'], corrected['version_id'])
+
+        sid = self.request('POST', '/api/sessions', {'question': 'What is the maximum cost?'})[1]['id']
+        self.request('POST', f'/api/sessions/{sid}/sources', {'source_version_ids': [corrected['version_id']]})
+        first = self.request('POST', f'/api/sessions/{sid}/answer', {})[1]
+        self.assertIn('500 USD', first['answer'])
+        self.assertEqual(first['selected_source_version_ids'], [corrected['version_id']])
+        self.assertEqual(first['selected_sources'][0]['metadata']['issuer'], 'Finance')
+
+        new_pdf = self.pdf('Policy: maximum cost is 700 USD.')
+        status, replacement = self.request('POST', f"/api/sources/{source['id']}/versions", {
+            'filename': 'policy-revised.pdf', 'content_base64': base64.b64encode(new_pdf).decode()})
+        self.assertEqual(status, 201)
+        self.assertNotEqual(replacement['version_id'], corrected['version_id'])
+        self.assertEqual(replacement['metadata'], corrected['metadata'])
+        self.assertEqual(self.request('GET', '/api/sources')[1]['sources'][0]['version_id'], replacement['version_id'])
+        versions = self.request('GET', f"/api/sources/{source['id']}/versions")[1]['versions']
+        self.assertEqual([item['version_id'] for item in versions],
+                         [source['version_id'], corrected['version_id'], replacement['version_id']])
+        self.request('POST', f'/api/sessions/{sid}/sources', {'source_version_ids': [replacement['version_id']]})
+        second = self.request('POST', f'/api/sessions/{sid}/answer', {})[1]
+        self.assertIn('700 USD', second['answer'])
+        self.assertEqual(second['selected_source_version_ids'], [replacement['version_id']])
+        self.assertEqual(self.request('GET', f"/api/decisions/{first['id']}")[1], first)
+        self.assertEqual(self.request('GET', f"/api/source-versions/{corrected['version_id']}/file"), (200, old_pdf))
+        status, comparison = self.request('GET', f"/api/decisions/{first['id']}/compare/{second['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(comparison['earlier']['id'], first['id'])
+        self.assertEqual(comparison['later']['id'], second['id'])
+        self.assertEqual(comparison['source_changes'][0]['from_version_id'], corrected['version_id'])
+        self.assertEqual(comparison['source_changes'][0]['to_version_id'], replacement['version_id'])
+        self.assertEqual(comparison['answer_changed'], True)
+
+        self.request('POST', '/api/signup', {'email': 'b@example.com', 'password': 'another passphrase'})
+        self.assertEqual(self.request('POST', f"/api/sources/{source['id']}/metadata", {'title': 'Wrong'})[0], 404)
+        self.assertEqual(self.request('POST', f"/api/sources/{source['id']}/versions", {
+            'filename': 'x.pdf', 'content_base64': base64.b64encode(new_pdf).decode()})[0], 404)
+        self.assertEqual(self.request('GET', f"/api/decisions/{first['id']}/compare/{second['id']}")[0], 404)
+        self.assertEqual(self.request('GET', f"/api/sources/{source['id']}/versions")[0], 404)

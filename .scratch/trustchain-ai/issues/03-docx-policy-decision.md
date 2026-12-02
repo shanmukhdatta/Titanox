@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] The rule and inputs link to passages; unsupported Candidate Claims cannot prove the Decision.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 0151516 (including the DOCX provenance and numeric-check correction)
+
+- [x] The rule and inputs link to passages; unsupported Candidate Claims cannot prove the Decision.
+- [x] An end-to-end behavior test covers this user flow.

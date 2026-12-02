@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] A missing fact stays unknown; unresolved Material Claims block an unqualified answer.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** b05f190 (integrated contradiction search, unknown prerequisites, and proof gate with sourced exceptions)
+
+- [x] A missing fact stays unknown; unresolved Material Claims block an unqualified answer.
+- [x] An end-to-end behavior test covers this user flow.

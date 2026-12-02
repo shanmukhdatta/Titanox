@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Priority is supported by a Source Region; ambiguous priority remains unresolved.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** f83c679 (sourced priority exception and proof paths); dca68be (integrated with source versions and run controls)
+
+- [x] Priority is supported by a Source Region; ambiguous priority remains unresolved.
+- [x] An end-to-end behavior test covers this user flow.
