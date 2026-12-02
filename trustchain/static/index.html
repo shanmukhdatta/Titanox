@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustChain AI</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f5f7fb; color: #17243a; }
+    body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { margin-bottom: .2rem; }
+    .muted { color: #56667d; }
+    .card { background: white; border: 1px solid #d9e1ec; border-radius: 12px; padding: 1.25rem; margin: 1rem 0; }
+    input, textarea, button { font: inherit; box-sizing: border-box; }
+    input, textarea { display: block; width: 100%; padding: .7rem; margin: .5rem 0; border: 1px solid #aab8ca; border-radius: 6px; }
+    textarea { min-height: 6rem; }
+    button { background: #234fb2; color: white; border: 0; border-radius: 6px; padding: .7rem 1rem; cursor: pointer; }
+    button.secondary { background: #e7ecf5; color: #17243a; }
+    ul { padding-left: 1.2rem; }
+    li { margin: .5rem 0; }
+    a { color: #234fb2; }
+    #error { color: #a12222; min-height: 1.5rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>TrustChain AI</h1>
+  <p class="muted">A private workspace for questions and evidence.</p>
+  <p id="error" role="alert"></p>
+  <section id="auth" class="card">
+    <h2>Sign in or create a workspace</h2>
+    <form id="auth-form">
+      <label>Email <input id="email" type="email" autocomplete="email" required></label>
+      <label>Password <input id="password" type="password" minlength="12" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+      <button type="button" class="secondary" id="signup">Create workspace</button>
+    </form>
+  </section>
+  <main id="workspace" hidden>
+    <p>Signed in as <strong id="current-user"></strong></p>
+    <section class="card">
+      <h2>Ask a question</h2>
+      <form id="question-form">
+        <label for="question">Question</label>
+        <textarea id="question" maxlength="2000" required placeholder="What would you like to decide?"></textarea>
+        <button type="submit">Start session</button>
+      </form>
+    </section>
+    <section id="current-session" class="card" hidden>
+      <h2>Session</h2>
+      <p id="saved-question"></p>
+      <h3>Evidence needed</h3>
+      <p id="evidence-request"></p>
+      <p class="muted">This decision is pending. Add sources when source upload becomes available.</p>
+    </section>
+    <section class="card">
+      <h2>Previous sessions</h2>
+      <ul id="sessions"></ul>
+    </section>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    async function api(path, options = {}) {
+      const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json' } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+    function error(message = '') { $('error').textContent = message; }
+    function showSession(session) {
+      $('current-session').hidden = false;
+      $('saved-question').textContent = session.question;
+      $('evidence-request').textContent = session.decision.request;
+      location.hash = session.id;
+    }
+    async function refresh() {
+      try {
+        const user = await api('/api/me');
+        $('auth').hidden = true;
+        $('workspace').hidden = false;
+        $('current-user').textContent = user.email;
+        const { sessions } = await api('/api/sessions');
+        $('sessions').replaceChildren();
+        for (const session of sessions) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = '#' + session.id;
+          link.textContent = session.question;
+          link.addEventListener('click', event => { event.preventDefault(); showSession(session); });
+          item.append(link);
+          $('sessions').append(item);
+        }
+        if (location.hash) {
+          const id = location.hash.slice(1);
+          const session = sessions.find(item => item.id === id);
+          if (session) showSession(session);
+        }
+      } catch (e) {
+        $('auth').hidden = false;
+        $('workspace').hidden = true;
+      }
+    }
+    async function authenticate(path) {
+      error();
+      try {
+        await api(path, { method: 'POST', body: JSON.stringify({ email: $('email').value, password: $('password').value }) });
+        $('password').value = '';
+        await refresh();
+      } catch (e) { error(e.message); }
+    }
+    $('auth-form').addEventListener('submit', event => { event.preventDefault(); authenticate('/api/signin'); });
+    $('signup').addEventListener('click', () => authenticate('/api/signup'));
+    $('question-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      error();
+      try {
+        const session = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ question: $('question').value }) });
+        $('question').value = '';
+        showSession(session);
+        await refresh();
+      } catch (e) { error(e.message); }
+    });
+    refresh();
+  </script>
+</body>
+</html>
