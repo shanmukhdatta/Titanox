@@ -13,4 +13,6 @@
 
 ## Integration follow-up
 
-- [ ] A DOCX policy can use a CSV or XLSX application fact from the same Decision Context; both source regions appear in the proof path. This closes the cross-format gap found during integration.
+- [x] A DOCX policy can use a CSV or XLSX application fact from the same Decision Context; both source regions appear in the proof path. This closes the cross-format gap found during integration.
+
+**Integrated:** 1f819214c411da63310b8321a0923aebf94f8ccd

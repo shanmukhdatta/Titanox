@@ -7,6 +7,7 @@ import posixpath
 import re
 import xml.etree.ElementTree as ET
 import zipfile
+from decimal import Decimal, InvalidOperation
 
 from trustchain.evidence import STOPWORDS
 
@@ -120,6 +121,46 @@ def region_html(text, filename, sheet, cell):
     return ('<!doctype html><meta charset="utf-8"><title>Spreadsheet cell</title><main><h1>Spreadsheet cell</h1><p><strong>'
             + html.escape(filename) + '</strong> — ' + html.escape(sheet) + '!' + html.escape(cell)
             + '</p><blockquote>' + html.escape(text) + '</blockquote></main>').encode()
+
+
+def policy_values(graph, field, unit=None, choices=None, excluded_version_ids=()):
+    """Read field/value rows only when their column labels and units identify the value."""
+    cells = [node for node in graph['nodes'] if node['type'] == 'source_region'
+             and node.get('format') in ('csv', 'xlsx')
+             and node['source_version_id'] not in excluded_version_ids]
+    by_table = {}
+    for cell in cells:
+        key = (cell['source_version_id'], cell['sheet'])
+        by_table.setdefault(key, {}).setdefault(cell['row'], {})[re.match(r'[A-Z]+', cell['cell']).group()] = cell
+    values = []
+    for rows in by_table.values():
+        for header_row, headers in rows.items():
+            labels = {name: cell['text'].strip().lower() for name, cell in headers.items()}
+            field_column = next((name for name, label in labels.items() if label == 'field'), None)
+            value_column = next((name for name, label in labels.items() if label == 'value'), None)
+            unit_column = next((name for name, label in labels.items() if label == 'unit'), None)
+            if not field_column or not value_column:
+                continue
+            for row_number, row in rows.items():
+                if row_number <= header_row or row.get(field_column, {}).get('text', '').strip().lower() != field:
+                    continue
+                value_cell = row.get(value_column)
+                if not value_cell:
+                    continue
+                raw = value_cell['text'].strip()
+                if unit is not None:
+                    if not unit_column or row.get(unit_column, {}).get('text', '').strip().upper() != unit:
+                        continue
+                    try:
+                        value = Decimal(raw)
+                    except InvalidOperation:
+                        continue
+                else:
+                    value = raw.lower()
+                    if choices is None or value not in choices:
+                        continue
+                values.append((value_cell, value))
+    return values
 
 
 def decide(question, graph, decision_id, version_ids):

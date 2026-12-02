@@ -12,6 +12,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from trustchain.audit import record_policy_search
+from trustchain.spreadsheet import policy_values
 
 
 NS = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -68,9 +69,11 @@ def decide(question, graph, decision_id, version_ids):
               'graph': graph, 'material_claims': [], 'used_evidence': [],
               'rule_checks': [], 'outcome': None}
     def cite(region, role):
+        location = ({'sheet': region['sheet'], 'cell': region['cell']} if 'cell' in region else
+                    {'paragraph': region['paragraph']})
         record['used_evidence'].append({'source_region_id': region['id'],
                                         'source_version_id': region['source_version_id'],
-                                        'paragraph': region['paragraph'], 'text': region['text'],
+                                        **location, 'text': region['text'],
                                         'viewer_url': '/api/source-regions/' + region['id'], 'role': role})
 
     graph['nodes'].append({'id': decision_id, 'type': 'decision'})
@@ -100,6 +103,8 @@ def decide(question, graph, decision_id, version_ids):
     facts = [(region, Decimal(value.group(1))) for region in docx_regions
              if region['source_version_id'] != rule_region['source_version_id']
              for value in [fact_pattern.fullmatch(region['text'].strip())] if value]
+    facts.extend(policy_values(graph, field, unit=unit,
+                               excluded_version_ids={rule_region['source_version_id']}))
     record_policy_search(record, field, facts)
     check = {'id': 'check:' + decision_id, 'kind': 'base', 'status': 'indeterminate', 'rule_id': rule_id,
              'rule_region_id': rule_region['id'], 'operator': operator,
@@ -161,6 +166,8 @@ def decide(question, graph, decision_id, version_ids):
         exception_facts = [(region, value.group(1).lower()) for region in docx_regions
                            if region['source_version_id'] != exception_region['source_version_id']
                            for value in [exception_fact_pattern.fullmatch(region['text'].strip())] if value]
+        exception_facts.extend(policy_values(graph, exception_field, choices={'yes', 'no'},
+                                             excluded_version_ids={exception_region['source_version_id']}))
         record_policy_search(record, exception_field, exception_facts, additional=True)
         if not exception_facts:
             exception_check['reason'] = 'No supported application value for ' + exception_field

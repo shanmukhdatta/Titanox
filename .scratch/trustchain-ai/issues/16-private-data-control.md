@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Deletion warns about affected audits; deleted Source content is inaccessible and retained records mark gaps.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 40fd6ac4368106016ae4d49a73f02ed9f2a28e10 (private data exports, deletion controls, and historical audit gaps)
+
+- [x] Deletion warns about affected audits; deleted Source content is inaccessible and retained records mark gaps.
+- [x] An end-to-end behavior test covers this user flow.

@@ -6,10 +6,15 @@ import re
 def evidence_ref(region):
     ref = {'source_region_id': region['id'], 'source_version_id': region['source_version_id'],
            'text': region['text']}
-    location = 'paragraph' if 'paragraph' in region else 'page'
-    ref[location] = region[location]
-    ref['viewer_url'] = ('/api/source-regions/' + region['id'] if location == 'paragraph' else
-                         '/api/source-versions/' + region['source_version_id'] + '/file#page=' + str(region['page']))
+    if 'cell' in region:
+        ref.update(sheet=region['sheet'], cell=region['cell'])
+        ref['viewer_url'] = '/api/source-regions/' + region['id']
+    elif 'paragraph' in region:
+        ref['paragraph'] = region['paragraph']
+        ref['viewer_url'] = '/api/source-regions/' + region['id']
+    else:
+        ref['page'] = region['page']
+        ref['viewer_url'] = '/api/source-versions/' + region['source_version_id'] + '/file#page=' + str(region['page'])
     return ref
 
 

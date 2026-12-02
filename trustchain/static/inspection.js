@@ -7,6 +7,12 @@ async function showInspection(decisionId) {
   const section = byId('decision-inspection');
   section.hidden = false;
   byId('inspection-answer').textContent = `${view.status}: ${view.answer || ''}`;
+  byId('inspection-gaps').replaceChildren();
+  for (const gap of view.evidence_gaps || []) {
+    const item = document.createElement('p');
+    item.textContent = `Historical evidence gap: Source version ${gap.source_version_id} was deleted. Its evidence can no longer be inspected.`;
+    byId('inspection-gaps').append(item);
+  }
   byId('inspection-checks').textContent = view.rule_checks.length
     ? `Recorded checks: ${view.rule_checks.map(check => `${check.kind || check.field || 'rule'}: ${check.status}`).join('; ')}`
     : 'No rule checks recorded.';

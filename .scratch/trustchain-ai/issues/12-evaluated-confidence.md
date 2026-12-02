@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Evidence Score and Confidence Score differ; calibration version is recorded and never overrides a failed obligation.
-- [ ] An end-to-end behavior test covers this user flow.
+**Completed:** 78adaad (bounded evaluated confidence integrated; decimal decisions remain unevaluated)
+
+- [x] Evidence Score and Confidence Score differ; calibration version is recorded and never overrides a failed obligation.
+- [x] An end-to-end behavior test covers this user flow.

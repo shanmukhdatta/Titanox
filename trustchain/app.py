@@ -16,9 +16,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from trustchain.audit import gate, record_factual_search
+from trustchain.confidence import annotate as annotate_confidence
 from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
 from trustchain.policy import decide as decide_policy, extract_docx, region_html
-from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection
+from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control
 
 
 STATIC = Path(__file__).parent / "static"
@@ -202,6 +203,7 @@ class AppHandler(BaseHTTPRequestHandler):
             if continued_from:
                 record["continued_from_decision_id"] = continued_from
             record["selected_sources"] = source_versions.selected_sources(db, version_ids)
+            annotate_confidence(record)
             db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
                        (decision_id, session["id"], user_id, json.dumps(record), _now()))
             return record
@@ -235,6 +237,7 @@ class AppHandler(BaseHTTPRequestHandler):
             graph["nodes"].append({"id": decision_id, "type": "decision"})
         record = gate(record)
         record["prediction"] = outcomes.frozen_prediction(session)
+        annotate_confidence(record)
         if continued_from:
             record["continued_from_decision_id"] = continued_from
         db.execute("INSERT INTO decision_records VALUES (?, ?, ?, ?, ?)",
@@ -526,6 +529,26 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        parts = path.split('/')
+        if len(parts) == 5 and parts[1:3] == ['api', 'sources'] and parts[4] in ('export.json', 'deletion-impact'):
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                result = (data_control.source_export(db, user_id, parts[3]) if parts[4] == 'export.json'
+                          else data_control.source_impact(db, user_id, parts[3]))
+            self._send(HTTPStatus.OK if result else HTTPStatus.NOT_FOUND,
+                       result or {'error': 'Source not found'})
+            return
+        if len(parts) == 5 and parts[1:3] == ['api', 'sessions'] and parts[4] == 'export.json':
+            with self._db() as db:
+                user_id = self._require_user(db)
+                if not user_id:
+                    return
+                result = data_control.session_export(db, user_id, parts[3])
+            self._send(HTTPStatus.OK if result else HTTPStatus.NOT_FOUND,
+                       result or {'error': 'Session not found'})
+            return
         if path.startswith('/api/decisions/') and path.endswith('/outcomes'):
             parts = path.split('/')
             if len(parts) != 5:
@@ -761,6 +784,25 @@ class AppHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, result)
             return
         self._send(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    def do_DELETE(self):
+        parts = urlsplit(self.path).path.split('/')
+        if len(parts) != 4 or parts[1] != 'api' or parts[2] not in ('sources', 'sessions', 'decisions'):
+            self._send(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
+            return
+        kind, item_id = parts[2:]
+        with self._db() as db:
+            user_id = self._require_user(db)
+            if not user_id:
+                return
+            if kind == 'sources':
+                result = data_control.delete_source(db, user_id, item_id)
+            elif kind == 'sessions':
+                result = data_control.delete_session(db, user_id, item_id)
+            else:
+                result = data_control.delete_decision(db, user_id, item_id)
+        self._send(HTTPStatus.OK if result else HTTPStatus.NOT_FOUND,
+                   {'deleted': True, 'impact': result} if result else {'error': kind[:-1].title() + ' not found'})
 
 
 def create_server(host="127.0.0.1", port=8000, db_path=Path("trustchain.sqlite3")):

@@ -70,6 +70,7 @@
     <section id="current-session" class="card" hidden>
       <h2>Session</h2>
       <p id="saved-question"></p>
+      <p><a id="export-session" download>Export Session JSON</a> · <button id="delete-session" type="button" class="secondary">Delete Session</button></p>
       <h3>Select sources for this answer</h3>
       <div id="source-selection"></div>
       <button id="answer-button" type="button">Decide from selected sources</button>
@@ -94,6 +95,14 @@
         <button type="submit">Continue pending decision</button>
       </form>
       <div id="rule-checks"></div>
+      <section id="confidence-assessment" aria-live="polite">
+        <h3>Decision Confidence Score</h3>
+        <p id="confidence-explanation"></p>
+      </section>
+      <section id="evidence-assessments">
+        <h3>Evidence Scores</h3>
+        <div id="evidence-score-list"></div>
+      </section>
       <div id="citations"></div>
       <details id="proof-path"><summary>Proof path</summary><ol id="proof-edges"></ol></details>
       <p id="evidence-request" class="muted"></p>
@@ -102,6 +111,7 @@
       <section id="decision-inspection" hidden>
         <h3>Evidence Graph inspection</h3>
         <p id="inspection-answer"></p>
+        <div id="inspection-gaps" role="status"></div>
         <p id="inspection-checks"></p>
         <div id="inspection-roles"></div>
         <h4>Focused Evidence Graph</h4>
@@ -167,6 +177,14 @@
         inspectButton.textContent = 'Inspect Evidence Graph';
         inspectButton.addEventListener('click', () => showInspection(record.id).catch(e => error(e.message)));
         article.append(inspectButton);
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Delete Decision';
+        remove.addEventListener('click', async () => {
+          if (!confirm('Delete this Decision Record and its outcome reports?')) return;
+          try { await api(`/api/decisions/${record.id}`, { method: 'DELETE' }); await refresh(); }
+          catch (e) { error(e.message); }
+        });
+        article.append(document.createTextNode(' '), remove);
         if (record.continued_from_decision_id) {
           const prior = decisions.find(item => item.id === record.continued_from_decision_id);
           const link = document.createElement('p');
@@ -257,6 +275,13 @@
       currentSession = session;
       $('current-session').hidden = false;
       $('saved-question').textContent = session.question;
+      $('export-session').href = `/api/sessions/${session.id}/export.json`;
+      $('export-session').download = `session-${session.id}.json`;
+      $('delete-session').onclick = async () => {
+        if (!confirm('Delete this Session and every Decision Record in it?')) return;
+        try { await api(`/api/sessions/${session.id}`, { method: 'DELETE' }); currentSession = null; location.hash = ''; $('current-session').hidden = true; await refresh(); }
+        catch (e) { error(e.message); }
+      };
       $('evidence-request').textContent = session.decision.request || '';
       $('answer-text').textContent = session.decision.answer || '';
       const prediction = session.decision.prediction || session.prediction;
@@ -295,6 +320,30 @@
         }
         $('rule-checks').append(item);
       }
+      const confidence = session.decision.confidence_score;
+      $('confidence-assessment').hidden = !confidence;
+      $('confidence-explanation').textContent = confidence
+        ? (confidence.value === null
+          ? `No numeric Confidence Score. ${confidence.reason}`
+          : `${Math.round(confidence.value * 100)}% narrow empirical Confidence Score (evaluation ${confidence.calibration_version}; ${confidence.basis.correct}/${confidence.basis.evaluated} held-out cases). Scope: ${confidence.scope}. ${confidence.reason}`)
+        : '';
+      $('evidence-score-list').replaceChildren();
+      for (const score of session.decision.evidence_scores || []) {
+        const item = document.createElement('details');
+        const heading = document.createElement('summary');
+        heading.textContent = `${score.value}/100 support points for claim ${score.claim_id} from region ${score.source_region_id}`;
+        const meaning = document.createElement('p');
+        meaning.textContent = score.meaning;
+        const components = document.createElement('ul');
+        for (const [name, part] of Object.entries(score.components)) {
+          const component = document.createElement('li');
+          component.textContent = `${name.replaceAll('_', ' ')}: ${part.points}/${part.max_points}. ${part.reason}`;
+          components.append(component);
+        }
+        item.append(heading, meaning, components);
+        $('evidence-score-list').append(item);
+      }
+      $('evidence-assessments').hidden = !(session.decision.evidence_scores || []).length;
       $('citations').replaceChildren();
       for (const evidence of session.decision.used_evidence || []) {
         const link = document.createElement('a');
@@ -399,7 +448,22 @@
           await refresh();
         } catch (e) { error(e.message); }
       });
-      actions.append(metadataForm, replacement);
+      const exportLink = document.createElement('a');
+      exportLink.href = `/api/sources/${source.id}/export.json`;
+      exportLink.download = `source-${source.id}.json`;
+      exportLink.textContent = 'Export Source and all versions';
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Delete Source';
+      remove.addEventListener('click', async () => {
+        try {
+          const impact = await api(`/api/sources/${source.id}/deletion-impact`);
+          const ids = impact.affected_decisions.map(item => item.id).join(', ');
+          if (!confirm(`${impact.warning}${ids ? `\nAffected Decision Records: ${ids}` : ''}\nDelete all Source versions?`)) return;
+          await api(`/api/sources/${source.id}`, { method: 'DELETE' });
+          await refresh();
+        } catch (e) { error(e.message); }
+      });
+      actions.append(metadataForm, replacement, exportLink, document.createTextNode(' '), remove);
       details.append(summary, actions);
       return details;
     }

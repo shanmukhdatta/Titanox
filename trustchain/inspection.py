@@ -65,6 +65,7 @@ def inspect(record):
         'prerequisites': record.get('prerequisites', []),
         'proof_obligations': record.get('proof_obligations', []),
         'counterevidence_search': record.get('counterevidence_search'),
+        'evidence_gaps': record.get('evidence_gaps', []),
         'evidence': evidence, 'focused_graph': focused_graph,
     }
 
@@ -82,6 +83,8 @@ def report(record):
              f"Selected source versions: {', '.join(view['selected_source_version_ids']) or 'none'}"]
     if view['outcome'] is not None:
         lines.append(f"Outcome: {view['outcome']}")
+    for gap in view['evidence_gaps']:
+        lines.append(f"Historical evidence gap: Source version {gap['source_version_id']} was deleted; its evidence can no longer be inspected.")
     lines.append('\nMaterial claims:')
     lines.extend(f"  {claim.get('text', claim['id'])} — {claim.get('status', 'status not recorded')}"
                  for claim in view['material_claims'])

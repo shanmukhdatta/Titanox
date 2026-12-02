@@ -31,3 +31,43 @@ Source extraction happens separately during upload. The background thread is
 process-local, so a process crash may leave
 an active run without a terminal event. Worker recovery and finer progress
 stages require a durable queue and a decomposed answer pipeline.
+
+## Evidence and confidence assessment
+
+Each saved Decision Record includes per-claim Evidence Scores. The versioned
+`evidence-rubric-v1` score is a transparent support ranking for a cited Source
+region: direct proof-path participation (40 points), readable extraction (15 of
+20 because accuracy has not been independently checked), established authority
+(up to 10), temporal relevance (up to 10), independent corroboration (up to
+10), and absence of observed contradiction (10). Unestablished components get
+zero points and an explanation. These points are not a correctness probability.
+
+The separately versioned `bounded-docx-v1` evaluation fixture has 24
+pre-labeled, synthetic cases separate from implementation examples and tuning.
+It tests the existing policy decision and proof gate against four comparators,
+boundary values, and both approval and rejection labels. The numerator,
+denominator, fixture digest, every observed result, and assumptions are frozen
+in each Decision Record. For an approved decision matching the exact two-source
+DOCX grammar and evaluated value range, the app shows a **narrow empirical
+reliability estimate** using a one-bin Beta(1,1) posterior predictive value
+from the 12 held-out approval cases. This is not broad calibration or a claim
+about arbitrary documents or real-world truth. It does not evaluate source
+authenticity or unfamiliar policy wording.
+
+Other decisions show qualitative uncertainty without a number. In particular,
+a violated rule, unresolved proof obligation, conflict, unsupported policy, or
+different document workflow cannot inherit this estimate. No citation count,
+Evidence Score, or model self-rating substitutes for evaluation. Broader
+numeric confidence needs independently labeled cases from relevant domains
+and question types.
+
+## Private data controls
+
+The workspace offers JSON exports for a Source (including all file versions), a
+Session (including its Decision Records), and each Decision Record's versioned
+audit. Signed-in owners can delete Sources, Sessions, and Decision Records. Before
+Source deletion, `GET /api/sources/{id}/deletion-impact` names affected Decision
+Records. Deleting a Source removes all versions, extracted regions, selections,
+and related outcome reports. Affected Decision Records remain available with an
+explicit evidence gap. Their saved narrative and graph are redacted because they
+may quote the deleted Source; no citation to that Source remains clickable.
