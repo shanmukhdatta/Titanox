@@ -15,12 +15,28 @@ python3 -m pip install -r requirements.txt
 python3 -m trustchain.app --host 127.0.0.1 --port 8000 --db trustchain.sqlite3
 ```
 
-PNG and JPEG uploads are decoded and saved with a whole-image viewer. This
-runtime cannot reliably read chart labels, diagrams, or other visual facts.
-Their extraction status is shown as failed, and a decision selecting one of
-these images requests a readable text or spreadsheet source instead of
-claiming an interpretation. Replacing the image preserves the prior version;
-it does not add interpretation capability.
+PNG and JPEG uploads are decoded and saved with a whole-image viewer. Without
+a configured vision provider, the runtime cannot read chart labels, diagrams,
+or other visual facts. The extraction status is shown as failed, and a
+decision that depends on the image requests readable evidence. Replacing the
+image preserves the prior version; it does not add interpretation capability.
+
+## Optional Groq candidate path
+
+Set a newly created `GROQ_API_KEY` in the server process environment to enable
+Groq's `qwen/qwen3.8-27b` text and image candidate path. Never put a key in a
+source file or browser request. The app sends the question and bounded selected
+passages or a selected image to Groq; the key stays on the server. For a
+factual text question the lexical search cannot answer, a Groq-selected
+passage is shown only when it matches a complete stored Source Region. It
+remains **provisional**, since exact text matching cannot establish that the
+passage answers the question. Differing selected passages block a single-source
+suggestion. Policy and spreadsheet rule checks remain deterministic. A Groq
+image observation is also shown with a whole-image citation as **provisional**,
+with no verified Material Claim or numeric Confidence Score. Missing
+credentials, network failures, and invalid model output preserve an explicit
+request for evidence. This path has fake-provider behavior tests; a live call
+has not been verified in the development sandbox.
 
 Open <http://127.0.0.1:8000>. Keep the database file private. To run the behavior test:
 

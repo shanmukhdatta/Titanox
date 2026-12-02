@@ -62,6 +62,8 @@ def inspect(record):
     return {
         'decision_id': record['id'], 'session_id': record.get('session_id'),
         'status': record.get('status'), 'answer': record.get('answer'),
+        'model_version': record.get('model_version'),
+        'model_attempt': record.get('model_attempt'),
         'outcome': record.get('outcome'),
         'selected_source_version_ids': record.get('selected_source_version_ids', []),
         'material_claims': record.get('material_claims', []),
@@ -88,6 +90,8 @@ def report(record):
              f"Selected source versions: {', '.join(view['selected_source_version_ids']) or 'none'}"]
     if view['outcome'] is not None:
         lines.append(f"Outcome: {view['outcome']}")
+    if view['model_attempt']:
+        lines.append(f"Model candidate: {view['model_attempt']['model']} ({view['model_attempt']['status']})")
     for failure in view['extraction_failures']:
         lines.append(f"Extraction failed for source version {failure['source_version_id']}: {failure['reason']}")
     for gap in view['evidence_gaps']:

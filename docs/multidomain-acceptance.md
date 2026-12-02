@@ -28,4 +28,11 @@ an image blocks answers that depend on visual content, while a separately suppor
 superseded quoted PDF region in one Workspace. Mixed questions, unhandled
 policy clauses, and spreadsheet opposing-evidence searches use bounded lexical
 checks that cannot establish general natural-language coverage. The broader
-product acceptance claim still requires a capable model and visual interpretation runtime, plus evaluation on unfamiliar cases.
+product acceptance claim still requires live provider access and evaluation on
+unfamiliar cases.
+
+An optional Groq provider path can now propose a whole-region text passage or
+an observation from a selected image. Both remain provisional because a model
+candidate has not independently established relevance or visual correctness.
+The tests use fake provider responses; this sandbox cannot reach Groq, and a
+live key was intentionally not used.

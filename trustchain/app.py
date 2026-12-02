@@ -16,11 +16,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from trustchain.audit import gate, record_factual_search
+from trustchain.audit import evidence_ref, gate, record_factual_search
 from trustchain.confidence import annotate as annotate_confidence
 from trustchain.evidence import extract_pdf, quote_answer, regions, search_regions
 from trustchain.policy import decide as decide_policy, extract_docx, region_html
-from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control, analytics, visual, feedback
+from trustchain import source_versions, runs, continuation, outcomes, spreadsheet, inspection, data_control, analytics, visual, feedback, groq_provider
 
 
 STATIC = Path(__file__).parent / "static"
@@ -223,6 +223,44 @@ class AppHandler(BaseHTTPRequestHandler):
                       "material_claims": [], "used_evidence": [],
                       "extraction_failures": extraction_failures}
             graph["nodes"].append({"id": decision_id, "type": "decision"})
+            if groq_provider.available():
+                image_id = image_ids[0]
+                region = next((node for node in graph['nodes'] if node['type'] == 'source_region'
+                               and node['source_version_id'] == image_id), None)
+                source = db.execute('SELECT content FROM source_versions WHERE id = ? AND user_id = ?',
+                                    (image_id, user_id)).fetchone()
+                if region and source:
+                    mime = 'image/png' if formats[image_id] == 'png' else 'image/jpeg'
+                    try:
+                        proposal = groq_provider.candidate_for_image(question, source['content'], mime, region['id'])
+                        observation = proposal.get('observation')
+                        if (proposal.get('source_region_id') == region['id'] and
+                                isinstance(observation, str) and 1 <= len(observation.strip()) <= 500):
+                            candidate_id = 'candidate:' + decision_id
+                            graph['nodes'].append({'id': candidate_id, 'type': 'candidate_claim',
+                                                   'status': 'unverified', 'text': observation})
+                            graph['edges'].extend([
+                                {'from': region['id'], 'to': candidate_id, 'type': 'proposes'},
+                                {'from': candidate_id, 'to': decision_id, 'type': 'considered_in'},
+                            ])
+                            record.update(status='indeterminate',
+                                          answer='Provisional visual observation: ' + observation +
+                                                 ' Review the original image before relying on it.',
+                                          used_evidence=[{'source_region_id': region['id'],
+                                                          'source_version_id': image_id,
+                                                          'viewer_url': '/api/source-regions/' + region['id'],
+                                                          'role': 'provisional_visual_source'}],
+                                          model_version=groq_provider.MODEL,
+                                          model_attempt={'provider': 'Groq', 'model': groq_provider.MODEL,
+                                                         'status': 'provisional_visual_observation'})
+                            region['interpretation_status'] = 'provisional'
+                            record['extraction_failures'] = []
+                        else:
+                            record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                                                       'status': 'candidate_rejected'}
+                    except groq_provider.GroqUnavailable:
+                        record['model_attempt'] = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                                                   'status': 'unavailable'}
             record = gate(record)
             record["prediction"] = outcomes.frozen_prediction(session)
             record["learner_version"] = learner_version
@@ -267,6 +305,29 @@ class AppHandler(BaseHTTPRequestHandler):
                             and node.get('format') == 'docx' and
                             re.search(r'\b(approve|approval|reject|must|shall|required)\b', node['text'], re.I))
         matches = search_regions(question, graph, excluded_region_ids=excluded)
+        model_quote = None
+        model_attempt = None
+        if not matches and groq_provider.available():
+            candidates = [node for node in graph['nodes'] if node['type'] == 'source_region'
+                          and node.get('format') in ('pdf', 'docx') and node['id'] not in excluded
+                          and node.get('text')]
+            if candidates:
+                try:
+                    proposal = groq_provider.candidate_for_text(question, candidates)
+                    selected = next((node for node in candidates[:32]
+                                     if node['id'] == proposal.get('source_region_id')), None)
+                    quote = proposal.get('quote')
+                    if selected and isinstance(quote, str) and len(quote.strip()) >= 12 and quote == selected['text']:
+                        matches = [selected, *[node for node in candidates if node['id'] != selected['id']]]
+                        model_quote = quote
+                        model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                                         'status': 'provisional_text_candidate'}
+                    else:
+                        model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                                         'status': 'candidate_rejected'}
+                except groq_provider.GroqUnavailable:
+                    model_attempt = {'provider': 'Groq', 'model': groq_provider.MODEL,
+                                     'status': 'unavailable'}
         region = matches[0] if matches else None
         record = {"id": decision_id, "session_id": session["id"],
                   "selected_source_version_ids": version_ids,
@@ -275,7 +336,19 @@ class AppHandler(BaseHTTPRequestHandler):
         if extraction_failures:
             record['extraction_failures'] = extraction_failures
             record['excluded_evidence'] = excluded_images
+        if model_attempt:
+            record['model_attempt'] = model_attempt
+            record['model_version'] = groq_provider.MODEL
         disputed = record_factual_search(record, session["question"], matches)
+        if model_quote and len({node['text'] for node in matches}) > 1:
+            record['opposing_evidence'] = [evidence_ref(node) for node in matches]
+            record['prerequisites'] = [{'field': question, 'status': 'disputed',
+                                        'source_region_ids': [node['id'] for node in matches]}]
+            conflict_id = 'conflict:' + decision_id
+            graph['nodes'].append({'id': conflict_id, 'type': 'conflict', 'status': 'disputed'})
+            graph['edges'].extend({'from': node['id'], 'to': conflict_id, 'type': 'opposes'}
+                                  for node in matches)
+            disputed = True
         if disputed:
             record.update({"status": "indeterminate", "answer": "Selected passages conflict on the requested value. Review the cited passages."})
             record["used_evidence"] = [dict(ref, role="conflicting_passage") for ref in record["opposing_evidence"]]
@@ -284,18 +357,25 @@ class AppHandler(BaseHTTPRequestHandler):
             claim_id = secrets.token_hex(16)
             url = ('/api/source-regions/' + region['id'] if region.get('format') == 'docx' else
                    f'/api/source-versions/{region["source_version_id"]}/file#page={region["page"]}')
-            record.update({"status": "answered", "answer": quote_answer(region)})
+            record.update({"status": "indeterminate" if model_quote else "answered", "answer":
+                           f'Provisional source passage: “{model_quote}” Review its relevance before relying on it.'
+                           if model_quote else quote_answer(region)})
             record["used_evidence"].append({"source_region_id": region["id"],
                                             "source_version_id": region["source_version_id"],
                                             **({'paragraph': region['paragraph']} if 'paragraph' in region else
                                                {'page': region['page']}), "text": region["text"],
-                                            "viewer_url": url, "role": "used"})
-            record["material_claims"].append({"id": claim_id, "text": region["text"],
-                                               "status": "supported", "source_region_id": region["id"]})
-            graph["nodes"].append({"id": claim_id, "type": "material_claim", "text": region["text"]})
+                                            "viewer_url": url, "role":
+                                            "provisional_source" if model_quote else "used"})
+            if not model_quote:
+                record["material_claims"].append({"id": claim_id, "text": region["text"],
+                                                   "status": "supported", "source_region_id": region["id"]})
+            graph["nodes"].append({"id": claim_id, "type": "candidate_claim" if model_quote else "material_claim",
+                                   "status": "unverified" if model_quote else "supported", "text": region["text"]})
             graph["nodes"].append({"id": decision_id, "type": "decision"})
-            graph["edges"].extend([{"from": region["id"], "to": claim_id, "type": "supports"},
-                                   {"from": claim_id, "to": decision_id, "type": "used_in"}])
+            graph["edges"].extend([{"from": region["id"], "to": claim_id,
+                                    "type": "proposes" if model_quote else "supports"},
+                                   {"from": claim_id, "to": decision_id,
+                                    "type": "considered_in" if model_quote else "used_in"}])
         else:
             record.update({"status": "needs_evidence", "answer": "No selected PDF passage directly addresses the question. Provide a relevant source or ask a more specific question."})
             graph["nodes"].append({"id": decision_id, "type": "decision"})

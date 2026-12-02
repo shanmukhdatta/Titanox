@@ -84,6 +84,7 @@
       <p id="saved-question"></p>
       <p><a id="export-session" download>Export Session JSON</a> · <button id="delete-session" type="button" class="secondary">Delete Session</button></p>
       <h3>Select sources for this answer</h3>
+      <p class="muted">If Groq is configured, your question and selected passages or an image may be sent to Groq for candidate interpretation. Model-selected passages and visual observations remain provisional until independently checked.</p>
       <div id="source-selection"></div>
       <button id="answer-button" type="button">Decide from selected sources</button>
       <div id="run-controls" aria-live="polite">
@@ -213,6 +214,12 @@
         versions.className = 'muted';
         versions.textContent = `Source versions: ${(record.selected_source_version_ids || []).join(', ') || 'none'}; learner version ${record.learner_version ?? 'not recorded'}`;
         article.append(heading, answer, versions);
+        if (record.model_attempt) {
+          const model = document.createElement('p');
+          model.className = 'muted';
+          model.textContent = `Model ${record.model_attempt.model}: ${record.model_attempt.status.replaceAll('_', ' ')}. Visual observations require review.`;
+          article.append(model);
+        }
         const inspectButton = document.createElement('button');
         inspectButton.type = 'button';
         inspectButton.className = 'secondary';
