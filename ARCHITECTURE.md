@@ -13,3 +13,7 @@ No new architecture is approved by this preparation. Existing product scope: con
 Source/version/region identity; candidate versus grounded claims/rules; fact and check states; workspace ownership; evidence-use roles; decision snapshot and release gate; run cancellation/idempotency; outcome verification; feedback versions; deletion/audit gaps; resource and evaluation boundaries. These are design obligations, not newly approved schemas.
 
 No accepted objective delta, measured feasibility or implementation result exists yet.
+
+## Preserved prototype
+
+The consolidation into main retains the prior trustchain/ prototype, tests, requirements, README, implementation tickets and bounded calibration files from integration/trustchain-ai (596b133317cf4d095c504cddcd8359cf75bf3670). These are existing implementation candidates, not new independently accepted architecture deltas. Research must compare their actual behavior against the register and preserve work while identifying gaps.

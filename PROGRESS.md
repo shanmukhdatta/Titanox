@@ -32,3 +32,7 @@ Overall: `NOT_STARTED`
 | BLOCK-03 | Exact submission cutoff/timezone unverified | Required before delivery readiness | Planning agent / check authorized organizer communications |
 
 No objective has started, and no research dispatch, independent review or final gate is claimed. Structural validator PASS is not design readiness.
+
+## Existing implementation inventory
+
+Main now preserves the pre-existing prototype and tests from integration/trustchain-ai at 596b133317cf4d095c504cddcd8359cf75bf3670. This does not change objective design status. Preflight must inspect existing implementation, tests, bounded calibration artifact and implementation tickets; do not overwrite them or assume they satisfy the objectives. Earlier preparation dataset gaps require re-evaluation against that artifact before claiming absence or adequacy.

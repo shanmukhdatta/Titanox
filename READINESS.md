@@ -114,3 +114,7 @@ Use the entire prompt in START_PLANNING.md from the prepared branch/checkout. It
 🔴 NOT implementation-ready and NOT independently approved architecture: 0/18 objective designs approved.
 
 Confidence in source/scope recovery: 0.94; workflow compatibility after structural checks: 0.93; ability to finish all design approvals without additional facts: 0.70. Overall preparation assessment confidence: 0.93. This score is a reasoned assessment, not an empirically calibrated probability.
+
+## Main consolidation update — 4 December 2026
+
+The user requested consolidation of all branches into main. Existing integration/trustchain-ai prototype work (commit 596b133317cf4d095c504cddcd8359cf75bf3670; 62 additional files) is preserved alongside preparation commit d945c2811ea745f85be1d99de8d76ea9c5bab8d6. Earlier preparation statements about absent application code describe the original main/preparation snapshot only. Prototype code, tests, implementation tickets and a bounded calibration artifact now exist; they are legacy implementation evidence to inspect, not independently approved objective designs or proof that broad product requirements are met. The 0/18 design ledger remains unchanged. Planning must inventory and evaluate these artifacts before treating any capability, dataset or result as verified. No new application implementation was performed during consolidation. Use main for all subsequent planning.
