@@ -1,4 +1,8 @@
-# TrustChain AI — Self-Auditing AI Decision Engine
+# Titanox — Self-Auditing AI Decision Engine
+
+Titanox is the current product name; TrustChain AI is the original SNH-AI-05 challenge identity. This preserves the existing product requirements and decisions while preparing autonomous architectural research.
+
+Target users: people and organizations bringing their own documents, policies, tables and visual artifacts to an advisory decision-support workspace. Expected outcome: inspectable, source-grounded answers or justified abstentions, with traceable feedback that improves a versioned component. No claim of universal correctness or independently authenticated source truth is made.
 
 ## 1. Problem
 
@@ -394,3 +398,7 @@ It should provide inspectable evidence of:
 - Outcome records supplied by the user serve as ground truth *within that workspace* when they clearly establish a result and do not conflict with other supplied records. The audit identifies those records and does not claim independent proof of their real-world authenticity.
 - Confirmed corrective feedback updates the affected graph and at least one versioned internal component, such as evidence ranking, rule selection, or abstention scoring. Local case facts never become universal facts. Each confirmed mistake becomes a regression case; an update activates only after fixing that case and passing broader evaluation. This demonstrates feedback learning without requiring retraining the entire language model.
 - Sources, decisions, and corrections remain private to a user's workspace. Shared improvements use a separately prepared or explicitly approved case set. Earlier decision records retain the graph, rules, score, and learner version used at the time.
+
+## 10. Preparation authority and carried-forward decisions
+
+PROBLEM_STATEMENT.md distinguishes verified organizer requirements from this product scope. OBJECTIVES.md decomposes the current behavior without selecting algorithms. Existing docs/adr/0001–0010 preserves grounding, operational graph reasoning, private feedback scope, supplied-record outcome verification, evaluated learning, source versioning, deletion/audit gaps, proof-obligation gates, candidate validation and evidence/confidence separation. No FastAPI, Z3, SQLite, React, model provider or benchmark threshold is newly approved by this preparation. Older technology specifications are research candidates.
