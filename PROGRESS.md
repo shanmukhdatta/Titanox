@@ -1,6 +1,6 @@
 # Titanox planning ledger
 
-Overall: `NOT_STARTED`
+Overall: `NOT_STARTED` for **formal independent objective approvals**. Separate working methodology discussion: **19/19 DG items documented**, not approved implementations. See `TITANOX_DESIGN.md`.
 
 | ID | Status | Attempts | Revision | ADR | Gate | Reason / next action |
 |---|---|---|---|---|---|---|
@@ -36,3 +36,8 @@ No objective has started, and no research dispatch, independent review or final 
 ## Existing implementation inventory
 
 Main now preserves the pre-existing prototype and tests from integration/trustchain-ai at 596b133317cf4d095c504cddcd8359cf75bf3670. This does not change objective design status. Preflight must inspect existing implementation, tests, bounded calibration artifact and implementation tickets; do not overwrite them or assume they satisfy the objectives. Earlier preparation dataset gaps require re-evaluation against that artifact before claiming absence or adequacy.
+
+
+## Pre-grilling documentation preparation
+
+A documentation-only branch reorganizes all 19 methodology discussions, updates the agent/document authority pointers, and records the existing prototype/ticket status without changing any `OBJ-XX` status or approval manifest. Local Markdown prototype ticket checkboxes represent **recorded** previous progress, not newly re-run acceptance tests. See `docs/agents/legacy-ticket-inventory.md`. Until approved evidence is published under the canonical structure, all 18 objective rows above stay PENDING.

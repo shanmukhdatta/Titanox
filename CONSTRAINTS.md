@@ -4,7 +4,7 @@ Authority: PROBLEM_STATEMENT.md official sources; IDEA.md current product baseli
 
 | Area | Known constraint | Unknown / design consequence |
 |---|---|---|
-| Phase | Preparation and architectural planning only; advisory product; no autonomous external decisions | No application code, ticket generation, deployment or submission in this phase |
+| Phase | Preparation and architectural planning only for new work; the existing bounded `trustchain/` prototype and legacy tickets are preserved; advisory product with no autonomous external decisions | No **new feature implementation**, ticket generation, deployment or submission until the relevant design approval and user authorization |
 | Schedule | Official submission date 6 December 2026 (S4); current preparation date 4 December | Exact cutoff/timezone, extension and user's delivery priority unconfirmed; do not silently reduce scope |
 | Hardware | No project-specific allocation verified | Host CPU/RAM/GPU, cloud quota, storage and concurrency must be established before resource-fit approval |
 | Budget | No project spending authorized | API/model/hosting ceiling and account access unknown; compare local/API alternatives without assuming paid access |
