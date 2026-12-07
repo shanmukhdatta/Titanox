@@ -20,6 +20,11 @@
 | DG-12 — Confidence estimation | CDRE | User-selected direction; independent review, feasibility and implementation pending |
 | DG-13 — Self-auditing | IEGSA | User-selected direction; independent review, feasibility and implementation pending |
 | DG-14 — Decision abstention | RCSDM | User-selected direction; independent review, feasibility and implementation pending |
+| DG-15 — Outcome prediction | EGCOM | User-selected direction; independent review, feasibility and implementation pending |
+| DG-16 — Technical audit generation | UDAR | User-selected direction; independent review, feasibility and implementation pending |
+| DG-17 — Outcome verification | VOC | User-selected direction; independent review, feasibility and implementation pending |
+| DG-18 — Error attribution | EGFA | User-selected direction; independent review, feasibility and implementation pending |
+| DG-19 — Outcome-based learning | VFRL | User-selected direction; independent review, feasibility and implementation pending |
 
 ## DG-01 — Decision generation
 
@@ -1412,3 +1417,731 @@ Mandatory tests:
 **Consolidation decisions:** preserve stable objective IDs; keep release mode separate from advisory recommendation type; distinguish procedural independence from statistical independence; empirical semantic entropy from likelihood-weighted estimators; confidence calibration from risk-threshold validation; one shared correction budget and final revision/snapshot consistency. These clarify the approved direction without silently changing the repository's canonical requirements.
 
 **Pending:** independent research/architecture review; source/metadata/license verification (especially recent papers); hardware/resource/cost checks; labels, calibration scope and sample adequacy; pre-specified statistical loss/risk tolerances and human-review policy; canonical contract integration and actual benchmarks. Existing earlier phase documents, code, ADRs and planning ledger remain unchanged. No deployment, spending, new implementation tickets or external actions authorized by this documentation checkpoint.
+
+---
+
+# Phase 4 — Decision accountability
+
+**Recorded:** 2026-12-05. User-approved design direction for DG-15–19 following the Phase 4 and Phase 5 discussions. Earlier checkpoints are historical. This document completes the 19-item discussion design, not an independent review or approval of canonical architecture, implementation, or measured performance.
+
+| Discussion ID | Methodology | Stable repository objective coverage |
+|---|---|---|
+| DG-15 | EGCOM — Evidence-Grounded Conditional Outcome Modeling | OBJ-03, 04, 08, 10, 11, 12, 13 |
+| DG-16 | UDAR — Unified Decision Accountability Record | OBJ-01, 02, 05, 06, 09, 11, 12, 16, 17 |
+| DG-17 | VOC — Verified Outcome Comparison | OBJ-01, 02, 04, 07, 12, 13 |
+| DG-18 | EGFA — Evidence-Grounded Failure Attribution | OBJ-04, 06, 08, 09, 12, 13, 14 |
+| DG-19 | VFRL — Verified Feedback and Regression-Gated Learning | OBJ-10, 12, 13, 14, 15, 17, 18 |
+
+DG identifiers remain separate from the existing 18 stable OBJ IDs. Shared privacy, resource, evaluation and audit constraints apply to every design. Acronyms are descriptive integration labels, not algorithmic novelty claims. References below are from our prior research discussions; publication metadata, exact links, primary claims, versions and licenses have not been independently revalidated in this recording task.
+
+## DG-15 — Outcome prediction
+
+**Objective:** Represent measurable expected consequences of a decision, including assumptions, uncertainty, comparison criteria and observation horizon, before actual outcomes become known.
+
+**Selected methodology:** Evidence-Grounded Conditional Outcome Modeling (EGCOM).
+
+### Research and adaptation
+
+| Reference | Adopt |
+|---|---|
+| Pearl, An Introduction to Causal Inference (2010), https://escholarship.org/uc/item/18j2x5zr | Separate action interventions from observed associations |
+| Lempert, Robust Decision Making (2019), https://link.springer.com/chapter/10.1007/978-3-030-05252-2_2 | Stress-test alternative futures without unsupported probability assignments |
+| Conformalized Quantile Regression (NeurIPS 2019), https://arxiv.org/abs/1905.03222 | Validated numerical prediction intervals under applicable assumptions |
+| Conformal Inference of Counterfactuals and Individual Treatment Effects (JRSS B 2021), https://academic.oup.com/jrsssb/article/83/5/911/7056131 | Potential outcome intervals under causal identification assumptions |
+| Approaching Human-Level Forecasting with Language Models (NeurIPS 2024), https://arxiv.org/abs/2402.18563 | Grounded forecast formulation and retrieval |
+| ForecastBench (ICLR 2025), https://arxiv.org/abs/2409.19839 | Freeze predictions before resolution; chronological evaluation |
+| Consistency Checks for Language Model Forecasters (ICLR 2025) | Coherence of related forecasts; re-resolve exact paper record before approval |
+| Metaculus, https://www.metaculus.com/question-writing/ | Explicit resolution criteria and horizon |
+| DoWhy, https://www.pywhy.org/dowhy/ | Optional model-identify-estimate-refute causal workflow |
+| Palantir AIP | Connect operational decisions and expected consequences |
+
+A justified decision and an accurate forecast are different targets. A policy-compliant decision can have an unfavorable outcome. The LLM formulates a candidate prediction specification; it does not fabricate outcome probabilities or guarantee future events.
+
+### Four supported prediction levels
+
+| Level | Method | Initial scope |
+|---|---|---|
+| 1 | Deterministic conditional consequence | Core; typed arithmetic/logic on grounded inputs |
+| 2 | Conditional scenario modeling | Core; explicit alternative assumptions, bounded countermodels and stress tests |
+| 3 | Statistical forecasting | Optional domain-specific adapter with adequate historical data, validation and calibration |
+| 4 | Causal outcome prediction | Optional extension only when identification assumptions and data justify it |
+
+Do not require a universal predictor, mandatory causal graph, new foundation model or paid provider. The semantic evidence graph is not a causal graph. A SUPPORTS edge is not an intervention effect.
+
+### Architecture
+
+```mermaid
+flowchart TD
+  C[Candidate action and fixed evidence snapshot] --> T[Define measurable outcome and resolution criteria]
+  T --> R{Prediction method router}
+  R --> D[Typed deterministic calculation]
+  R --> S[Grounded conditional scenarios]
+  R --> F[Optional validated statistical forecast]
+  R --> A[Optional identified causal estimate]
+  D --> V[Grounding logic assumptions and consistency checks]
+  S --> V
+  F --> V
+  A --> V
+  V --> G[DG-13 audit and DG-14 release gates]
+  G --> P[Freeze prediction with exact decision revision]
+  P --> O[DG-16 durable audit and DG-17 later comparison]
+```
+
+1. Formulate action, outcome variable/metric, units, scope, time horizon or resolution trigger, evidence needed to resolve, measurement method, baseline/reference action if applicable, assumptions, evaluation metric and comparability tolerances. Require meaningful measurable targets rather than vague benefit claims.
+2. Select the simplest justified method. For deterministic consequences evaluate typed f(a,X) using accepted case inputs X. Record actual formula, units, rounding and dependencies; distinguish conditional calculation from guaranteed future invoice.
+3. Generate up to 3–5 meaningful scenarios initially (bounded by shared resource budget). Preserve hypothetical inputs separately from case facts. Do not invent scenario probabilities. Check feasibility and applicable constraints using DG-09/10. Evaluate sensitivities and decision vulnerabilities; include material unfavorable alternatives.
+4. If adequate authorized data exist, optional forecast adapter estimates m_theta(X,a), initially compare simple baselines, regularized regression and tree models; for temporal targets use chronological validation. Quantile/conformal intervals may provide marginal predictive coverage under justified assumptions. Do not claim conditional per-case guarantees or use decision-confidence probability as outcome probability.
+5. For causal effects, define target population, intervention and comparator, confounding assumptions, identification, estimation and sensitivity/refutation. A target such as E[Y(a1)-Y(a0)|X] cannot be estimated reliably from associations alone. Report NOT_IDENTIFIED if prerequisites fail. DoWhy optional only.
+6. Validate every material predicted claim, assumptions, consistency and data cutoff with DG-08/09/11/13. DG-14 evaluates any prediction that supports recommendation before release. Record unavailable predictions explicitly when evidence is insufficient; never silently insert invented values.
+7. Freeze the prediction and information cutoff before actual outcome observation. Material revisions create distinct prediction IDs and preserve earlier versions. Future outcome evidence is not part of the original snapshot.
+
+### Mathematical example
+
+For 35 laptops at INR 60,000 per unit, cost = 35 * 60,000 = INR 2,100,000; remaining allocated budget = INR 2,500,000 - INR 2,100,000 = INR 400,000, assuming no additional charges and unchanged unit price/quantity. Management approval is required above INR 2,000,000; whether granted is unknown.
+
+| Scenario | Explicit conditions | Conditional consequence |
+|---|---|---|
+| Quotation maintained | INR 60,000 per unit | INR 2.10M cost |
+| 10% price increase | INR 66,000 per unit | INR 2.31M cost |
+| Required approval unavailable | Approval not obtained | Cannot proceed compliantly under the shown requirement |
+| 20% price increase | INR 72,000 per unit | INR 2.52M, exceeds budget |
+
+The scenario percentages are hypothetical stress assumptions, not likelihoods. Maximum unit price within the shown budget is INR 2,500,000 / 35, approximately INR 71,428.57, subject to rounding and unchanged other costs. This identifies a conditional vulnerability, not a market price forecast.
+
+### Contract and lifecycle
+
+```json
+{
+  "prediction_id": "PRED-001",
+  "decision_id": "DEC-001",
+  "candidate_revision": 2,
+  "snapshot_id": "SNAP-002",
+  "action": {"type": "PURCHASE", "quantity": 35},
+  "outcomes": [{
+    "outcome_id": "OUT-001",
+    "metric": "procurement_cost",
+    "prediction_type": "CONDITIONAL_POINT",
+    "expected_value": 2100000,
+    "unit": "INR",
+    "probability": null,
+    "assumptions": ["Quoted unit price remains 60000 INR", "No additional charges"],
+    "evidence_ids": ["E-003", "E-004"],
+    "inference_step_ids": ["I-001"],
+    "resolution_trigger": "PROCUREMENT_COMPLETED",
+    "resolution_sources": ["FINAL_INVOICE", "PURCHASE_ORDER"],
+    "evaluation_metric": "ABSOLUTE_ERROR"
+  }],
+  "status": "AWAITING_ACTION_OR_OUTCOME",
+  "execution_authorized": false
+}
+```
+
+OutcomePredictionReport additionally includes workspace/run/schema versions, prediction and information-cutoff timestamps, model/feature/training/calibration artifacts where relevant, observation window, action/condition matching criteria, resolution rules, unit definitions, uncertainty type/status, assumptions, scope and dependency references. A scenario range is not a probabilistic interval. For a validated interval report nominal level, calibration population and assumptions.
+
+Lifecycle: DRAFT -> VALIDATED -> FROZEN -> AWAITING_ACTION_OR_OUTCOME -> RESOLVED/UNRESOLVED/NOT_APPLICABLE through linked observation records. Frozen content does not change; status transitions and revised predictions are new events. If action is not taken, corresponding conditional forecast is unobserved/not applicable, not a failed forecast. No external action authority.
+
+### Stack and acceptance
+
+Reuse Python typed operations, Z3, Pydantic, shared LLM gateway, SQLite, evidence graph and event ledger. Optional scikit-learn forecasting and conformal interval adapters; optional DoWhy causal adapter only after data and license/resource tests. Evaluate calculation/scenario correctness, measurable target coverage, timestamp/cutoff integrity, assumption and action matching, MAE/RMSE, Brier/log loss for genuine probability forecasts, empirical interval coverage and width, and causal validity under supported assumptions. Report unresolved/noncomparable counts and denominator. Test changed actions, changed assumptions, future-data leakage, unknown outcomes, missing histories and false causal claims. No forecast accuracy or causal guarantee claimed.
+
+## DG-16 — Technical audit generation
+
+**Objective:** Generate a complete machine-readable and human-readable accountability record based on actual executed operations and the exact decision revision.
+
+**Selected methodology:** Unified Decision Accountability Record (UDAR).
+
+### Research and adaptation
+
+| Reference | Adopt |
+|---|---|
+| Decision Provenance (IEEE Access 2019), https://doi.org/10.1109/ACCESS.2018.2887201 | End-to-end information-flow accountability |
+| Closing the AI Accountability Gap (FAccT 2020), https://arxiv.org/abs/2001.00973 | Structured internal audit framework |
+| W3C PROV-DM, https://www.w3.org/TR/prov-dm/ | Provenance entities, activities, agents and derivation |
+| OMG DMN, https://www.omg.org/dmn/index.htm | Decision/rule dependency representation |
+| NIST AI RMF Playbook, https://www.nist.gov/itl/ai-risk-management-framework/nist-ai-rmf-playbook | Governance and documentation guidance |
+| RFC 8785, https://www.rfc-editor.org/rfc/rfc8785.html | Canonical JSON for integrity checks |
+| OPA decision logs, https://www.openpolicyagent.org/docs/management-decision-logs | Structured decision IDs and sensitive-data masking |
+| Camunda DMN | Historical inputs/outputs and decision execution history |
+| OpenTelemetry, https://opentelemetry.io/docs/specs/otel/trace/api/ | Actual execution timeline and relationships |
+| Arize Phoenix, https://github.com/Arize-ai/phoenix | Inspectable traces and evaluations |
+| in-toto, https://github.com/in-toto/attestation | Optional artifact attestations |
+| Event Sourcing, https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing | Append-oriented historical reconstruction and retention trade-offs |
+
+Do not deploy separate full platforms. DG-04 records operations; DG-13 performs independent audit checks; DG-16 assembles their actual results and every material decision artifact into a canonical record. Never reconstruct hidden reasoning or fabricate missing events.
+
+### Architecture
+
+```mermaid
+flowchart TD
+  E[DG-04 canonical execution events] --> C[Materialize exact decision snapshot]
+  P[DG-02/03/05 source and evidence dependencies] --> C
+  V[DG-06 to DG-10 verification reports] --> C
+  T[DG-11 to DG-14 trust audit and release] --> C
+  O[DG-15 frozen expected outcomes] --> C
+  C --> G[Validate completeness and cross-reference integrity]
+  G --> S[Transactionally seal and persist canonical UDAR]
+  S --> J[Authorized machine-readable JSON bundle]
+  S --> H[Template-grounded human-readable HTML/PDF]
+  S --> I[Technical Inspector graph and timeline]
+  S --> L[Later linked DG-17/18/19 records]
+```
+
+One authoritative decision record; all exports and views are deterministic projections of the same snapshot. An optional LLM may improve readability only with validated facts/status preserved, not independently regenerate an audit.
+
+### Required accountability sections
+
+| Section | Source |
+|---|---|
+| Decision identity, revision, timestamps and workspace | DG-01 |
+| Original request, objective and criteria | DG-01 |
+| Candidate alternatives and assumptions | DG-01 |
+| Source versions, exact regions, extraction provenance | DG-02 |
+| Evidence graph snapshot, facts/claims/rules and links | DG-03 |
+| Actual execution and symbolic derivation trace | DG-04 |
+| Retrieved/presented/supporting/opposing/used evidence roles | DG-05 |
+| Conflict findings and resolutions | DG-06 |
+| Missing information and proof obligations | DG-07 |
+| Claim-level grounding and opposition search | DG-08 |
+| Solver checks, premises and counterexamples | DG-09 |
+| Applicable policies, exceptions and violations | DG-10 |
+| Trust channels and calibrated confidence applicability | DG-11/12 |
+| Self-audit, repairs, release gates and disposition | DG-13/14 |
+| Frozen predictions, conditions and resolution criteria | DG-15 |
+
+DG-17–19 append later outcome, attribution and learning records, never overwrite historical facts or predictions. Keep original source-relative audit conclusions distinct from later corrections.
+
+### Capture, assembly and persistence
+
+Capture typed events as execution happens, including REQUEST_PARSED, SOURCE_REGION_EXTRACTED, EVIDENCE_RETRIEVED, MODEL_INVOKED, CLAIM_VERIFIED, RULE_APPLIED, CONFLICT_DETECTED, SOLVER_CHECK_COMPLETED, CANDIDATE_REVISED, PREDICTION_FROZEN, RELEASE_DISPOSITION_COMMITTED, DELIVERY_ATTEMPTED and DELIVERY_RESULT. Use DG-04 ledger, not a second independently editable timeline. Record failures, skipped checks and reasons, actual invocation payload references, timestamps, version/configuration, dependency IDs and evidence roles. Distinguish release decision commitment from actual delivery; do not claim a user saw a response merely because the commit succeeded.
+
+Assemble same-revision request, graph/rules, source versions, provider/model/prompts/schemas, verification reports, calibrator/risk policy, predictions, candidate and final disposition. Audit completeness C_audit = number of applicable mandatory obligations with required records / number applicable; if denominator zero, mark NOT_APPLICABLE and explain. Target 100% structural completeness of applicable mandatory records; completion does not mean checks passed. Missing mandatory evidence or required event blocks unqualified audited release. Explicitly record execution failure, not a manufactured successful check.
+
+Validate typed Pydantic models, JSON Schema Draft 2020-12 and application-level reference/ownership/snapshot/version/proof invariants. Schema alone cannot establish semantic correctness. Persist final decision, audit, prediction refs and release disposition transactionally before user-facing substantive delivery; use idempotency keys, unique event IDs and crash/retry recovery. Where persistence fails, fail closed for substantive recommendation and communicate inability to complete audit. Do not require PDF generation to succeed for a valid persisted JSON audit; rendering failure remains visible.
+
+### Canonical contract
+
+```json
+{
+  "schema_version": "1.0.0",
+  "audit_id": "AUD-001",
+  "decision_id": "DEC-001",
+  "decision_revision": 2,
+  "workspace_id": "WS-001",
+  "snapshot_id": "SNAP-002",
+  "request": {"query": "Should we purchase 35 laptops?", "objective": "Replace required equipment"},
+  "decision": {"recommended_action": "PURCHASE_35_LAPTOPS", "release_status": "DEFER", "execution_authorized": false},
+  "source_versions": ["DOC-001-v2", "DOC-002-v1"],
+  "evidence_graph_ref": "GRAPH-002",
+  "evidence_use_report_ref": "EUR-001",
+  "reasoning_trace_ref": "TRACE-001",
+  "verification": {
+    "conflict_report_ref": "CF-REPORT-001",
+    "information_gap_report_ref": "GAP-REPORT-001",
+    "claim_verification_ref": "CV-REPORT-001",
+    "logical_verification_ref": "LV-REPORT-001",
+    "policy_compliance_ref": "PC-REPORT-001"
+  },
+  "trust": {"uncertainty_report_ref": "UNC-001", "confidence_probability": null, "calibration_status": "UNCALIBRATED"},
+  "self_audit": {"status": "NEEDS_INFORMATION", "blocking_findings": ["MANAGEMENT_APPROVAL_NOT_ESTABLISHED"], "correction_rounds": 1},
+  "outcome_predictions": ["PRED-001"],
+  "versions": {"pipeline": "configured-version", "policy_snapshot": "PS-001", "prompt_version": "1.0", "calibrator": null},
+  "integrity": {"algorithm": "SHA-256", "canonicalization": "RFC8785", "event_chain_head": "<computed>"},
+  "actual_outcome": {"status": "NOT_OBSERVED"},
+  "limitations": ["Management approval has not been verified", "Numerical decision confidence unavailable"]
+}
+```
+
+Illustrative reference-based instance, not executed output. Full portable audit must resolve referenced authorized objects or record explicit omitted/deleted/unavailable references and resulting completeness limitations. Integrity manifest/digest must be detached or defined over a payload excluding self-referential digest/signature fields, not an impossible self-hash. Include actual report and release event IDs, timestamp and chain boundary, schema version, source cutoff, calibration scope and permissions.
+
+### Human-readable inspector and export
+
+Use the existing three-panel workspace: conversation, selected source/artifact context and Technical Inspector. Show decision summary/status, material assumptions, cost/expected outcomes, trust channels, exact evidence dependencies, audit findings, timeline, blocking requirements and next action. Expand individual proof paths and navigate to exact source region. Display UNCALIBRATED explicitly; do not replace it with a percentage.
+
+| Format | Proposed implementation |
+|---|---|
+| JSON | Pydantic and JSON Schema |
+| HTML | Escaped Jinja2 templates |
+| PDF | Evaluate WeasyPrint or Playwright locally |
+| ZIP | Authorized artifact bundle using Python ZIP utilities |
+
+Example bundle: manifest.json, decision_audit.json, decision_report.html, decision_report.pdf (if produced), evidence_graph.json, execution_events.jsonl, verification_reports.json, outcome_predictions.json, integrity.json, sources/ (authorized excerpts or originals only). Use safe archive names, size limits, access checks, no external renderer network loads, and no untrusted source HTML execution. Export failures/omissions explicit. Full versus redacted export manifests differ; redacted export is not byte-identical to original. Do not export another workspace's evidence or inaccessible source content.
+
+### Integrity, privacy and replay
+
+Reuse DG-04 hash-chain h_i = SHA256(h_(i-1) || canonical(e_i)) with unambiguous framing. Artifact digest d_j=SHA256(exact exported bytes of F_j). Use RFC8785-compatible canonicalization for suitable JSON; exact monetary decimals, large numbers, timestamps and typed values need explicitly stable representation. Detached manifest hashes/signatures cover specified payloads. Verify against trusted independently retained checkpoint; a privileged adversary who rewrites full ledger and hashes cannot be detected by self-contained hashes alone. Optional Ed25519 signatures require key custody, trust, rotation and verification design. No blockchain needed.
+
+Minimize sensitive data in append-oriented events; protected artifact references and retention policies. On authorized deletion remove content and derived retained copies as required, mark audit gaps and limits to replay, never reconstruct deleted data through logs or learning artifacts. Source revisions and policy changes preserve original decision snapshot where lawful. Replay deterministic steps only when inputs/versions retained; distinguish replay recorded model response from stochastic rerun. No tamper-proof, authenticity or hidden-neural-reasoning claim.
+
+### Acceptance
+
+Measure complete required-record and reference coverage, same-revision consistency across JSON/HTML/PDF/graph, trace replay, privacy and redaction correctness, export size/latency and integrity verification. Test altered artifact against trusted manifest, forged/dangling refs, deleted source gap, cross-workspace exports, malicious source rendering, unavailable calibration, failed checks recorded, failed persistence prevents audited release, and crash/idempotent retry. No audit completeness or benchmark result claimed yet.
+
+## Phase 4 integration
+
+```mermaid
+flowchart TD
+  C[Phase 1 candidate and evidence] --> V[Phase 2 grounding and verification]
+  V --> P[DG-15 outcome prediction specification]
+  P --> A[Phase 3 audit of all material claims and predictions]
+  A --> R[Release controller disposition]
+  R --> U[DG-16 transactional audit and prediction freeze]
+  U --> D[Deliver authorized advisory response]
+  U --> X[JSON HTML PDF graph and bundle projections]
+  U --> F[Phase 5 later verified outcome and learning]
+```
+
+Prediction is a logical pre-release dependency when material to the decision, despite its Phase 4 discussion order. Audit events are captured across all phases. Initial core is deterministic and conditional forecasts, 3–5 meaningful scenarios as a candidate budget, explicit observation horizon/criteria, no invented probabilities, 100% applicable mandatory audit record target, versioned JSON, templates, transactional SQLite, SHA-256 and offline core functions. Statistical/causal prediction and signed checkpoints optional and gated. No new autonomous agent or database.
+
+---
+
+# Phase 5 — Feedback and continuous improvement
+
+**Purpose:** Learn from verified outcomes without conflating forecast accuracy with original decision justification. A good outcome does not prove the original decision was sound, and an unfavorable outcome does not establish that the original decision was unsound.
+
+## DG-17 — Outcome verification
+
+**Objective:** Compare frozen predictions with verified actual outcomes and independently assess ex-ante decision quality.
+
+**Selected methodology:** Verified Outcome Comparison (VOC), with a Verified-Outcome Gate.
+
+### Research and adaptation
+
+| Reference | Adopt |
+|---|---|
+| ForecastBench (ICLR 2025), https://arxiv.org/abs/2409.19839 | Freeze forecasts before future events, score after resolution |
+| Metaculus, https://www.metaculus.com/question-writing/ | Predefined resolution criteria, unresolvable and ambiguous cases |
+| Gneiting and Raftery, Strictly Proper Scoring Rules (JASA 2007), https://doi.org/10.1198/016214506000001437 | Proper evaluation of probabilistic forecasts |
+| Baron and Hershey, Outcome Bias in Decision Evaluation (1988), https://pubmed.ncbi.nlm.nih.gov/3367280/ | Avoid hindsight/outcome bias in original decision assessment |
+
+### Architecture
+
+```mermaid
+flowchart TD
+  P[DG-15 frozen prediction and DG-16 audit] --> M[Action and condition matching]
+  U[Reported outcome and supplied artifacts] --> I[DG-02/03 outcome provenance]
+  I --> G[Verified-Outcome Gate DG-06/07/08/09]
+  G --> M
+  M --> C[Comparable resolved outcome scoring]
+  P --> E[Ex-ante decision quality review]
+  C --> R[OutcomeVerificationReport]
+  E --> R
+  R --> A[DG-18 attribution and DG-19 eligibility]
+```
+
+1. Accept reported outcome as REPORTED, not automatically true. Ingest authorized user feedback and outcome artifacts via existing six-format parser/provenance pipeline; link to correct decision/prediction revision and observation time. Record availability and actual action evidence. Do not treat satisfaction ratings as verified fact labels.
+2. Verify source integrity, scope, grounding, contradictory reports, missing data, relevant calculations and original resolution criteria using DG-02–09. Verification means established relative to provided records, not independent external authenticity. New observations are linked to original audit, not inserted retroactively in its snapshot.
+3. Compare action identity, actual parameters/quantity/scope, conditions, outcome metric and units, observation horizon, resolution trigger, measurement definition and original resolution evidence requirements. A verified outcome can be noncomparable.
+4. Score only resolved comparable outcomes according to original prediction specification, including predefined handling of changed conditions. Track excluded/unknown outcomes and reasons, no assumption that unresolved events are negative labels.
+5. Assess original decision quality separately using frozen ex-ante evidence, policy and decision rubric, ideally with reviewer blinded to eventual outcome before retrospective analysis. Later information may reveal an earlier overlooked available source or a source error, but must be identified as such, never presented as originally available without proof.
+6. Link verification and evaluation records to DG-18 diagnosis and DG-19 eligibility. An outcome mismatch may be a forecast error, changed conditions, different action or external event, not automatically a decision failure.
+
+### Separate status dimensions
+
+| Dimension | Example states |
+|---|---|
+| Report/grounding status | REPORTED, VERIFIED, PARTIALLY_VERIFIED, CONFLICTED, UNVERIFIED |
+| Observation status | NOT_YET_OBSERVED, RESOLVED, UNRESOLVED |
+| Comparability | MATCHED, ACTION_MISMATCH, CONDITION_MISMATCH, NOT_APPLICABLE, UNKNOWN |
+| Forecast evaluation | SCORED, NOT_SCORABLE, PENDING |
+| Ex-ante decision assessment | JUSTIFIED, UNJUSTIFIED, UNDETERMINED |
+
+Store explicit diagnostics instead of one conflated status. Score independently resolvable outcome variables when allowed by the original criteria; no unsupported extrapolation from partial evidence. Missing or invalid resolution cannot become a training label.
+
+### Mathematical comparison
+
+For numeric point prediction y_hat, signed residual e=y_actual-y_hat, absolute error AE=|e|; MAE=mean AE and RMSE over comparable resolved cases with common metric/units. For binary forecast p and resolved y, Brier=(p-y)^2, log loss under valid probability conventions. For intervals, empirical coverage and width; assess conditional scenarios by applicability and consequence correctness, categorical outcomes by predefined criteria. Keep prediction errors distinct from DG-12 decision-confidence calibration. Report denominator, resolution coverage and excluded cases, selection effects and uncertainty.
+
+Example: frozen conditional procurement cost INR 2.1M for 35 laptops at quoted unit price/no extras. Actual invoice INR 2.2M is verified under supplied records. If action matches but price/charges changed, record INR 100k observed difference and CONDITION_MISMATCH; original conditional forecast score remains null under the stated comparison rule. If action and conditions match, investigate the numerical discrepancy and evidence consistency. If 50 laptops purchased, ACTION_MISMATCH. Do not assign original decision error from cost deviation alone.
+
+| Ex-ante quality | Outcome | Interpretation |
+|---|---|---|
+| Justified | Favorable | Both acceptable under assessed criteria |
+| Justified | Unfavorable | Investigate forecast uncertainty, changed conditions or external events |
+| Unjustified | Favorable | Favorable result does not remove original defect |
+| Unjustified | Unfavorable | Investigate internal and external causes |
+
+### Contract
+
+```json
+{
+  "outcome_verification_id": "OV-001",
+  "decision_id": "DEC-001",
+  "prediction_id": "PRED-001",
+  "original_revision": 2,
+  "expected_value": 2100000,
+  "observed_value": 2200000,
+  "unit": "INR",
+  "verification_status": "VERIFIED",
+  "comparability": {"action_matches": true, "conditions_match": false, "resolution_criteria_met": true},
+  "observed_difference": 100000,
+  "forecast_score": null,
+  "outcome_evidence_ids": ["E-NEW-001"],
+  "original_decision_quality": "JUSTIFIED",
+  "attribution_status": "PENDING",
+  "learning_eligible": false
+}
+```
+
+OutcomeVerificationReport adds workspace/run/schema IDs, observation/receipt/verification times, exact original prediction/decision snapshot, supplied outcome evidence/version refs, actual-action and condition checks, metric definitions, resolution criteria status, review rubric and assessor/version, scoring diagnostics, exclusions and learning-target-specific eligibility input. Ex-ante label shown is illustrative, not inferred from outcome. All corrections/version changes append events.
+
+### Acceptance
+
+Reuse Docling/format parsers, SQLite graph/ledger, typed calculations and existing verification. Measure outcome grounding and comparability precision/recall/F1, exact scoring correctness, resolution coverage, original decision assessment quality, temporal integrity and false eligible labels. Tests: unsupported feedback, conflicting invoice, partial observation, horizon not reached, different action, condition mismatch, good outcome from unsound decision, bad outcome from justified decision, outcome leakage, unauthorized source. No actual forecast scores claimed.
+
+## DG-18 — Error attribution
+
+**Objective:** Identify supported underlying defects, responsible components/steps, propagation and alternative explanations without forcing a single root cause.
+
+**Selected methodology:** Evidence-Grounded Failure Attribution (EGFA).
+
+### Research and adaptation
+
+| Reference | Adopt |
+|---|---|
+| Who&When (ICML 2025), https://proceedings.mlr.press/v267/zhang25cq.html | Identify responsible agent/component and failure step |
+| Microsoft AgentRx, https://github.com/microsoft/AgentRx | Constraint synthesis, trajectory checks and critical-step failure taxonomy; exact 2026 publication metadata to recheck |
+| Isolating Cause-Effect Chains (ICSE 2002), https://www.st.cs.uni-saarland.de/papers/icse2002/icse2002.pdf | Controlled intervention/replay to isolate computational differences |
+| Halpern, Actual Causality, https://mitpress.mit.edu/9780262537131/actual-causality/ | Distinguish supported causal claims, hypotheses and shared responsibility |
+| Rethinking Failure Attribution (2026 preprint), https://arxiv.org/abs/2603.25001 | Ambiguity, multiple contributing causes; recheck metadata |
+| Who&When Pro (2026 preprint), https://arxiv.org/abs/2607.09996 | Challenging attribution cases; recheck metadata |
+
+AgentRx is the principal architecture reference: constraints validate actual recorded execution and inform failure localization. Reuse Titanox trace, evidence dependencies and verification rather than reconstructing unobserved internal reasoning. An LLM proposes hypotheses but cannot establish root cause by assertion alone.
+
+### Taxonomy
+
+| Category | Meaning / responsible layer |
+|---|---|
+| INTENT_ERROR | Misunderstood objective/criteria, DG-01 |
+| RETRIEVAL_ERROR | Relevant accessible evidence missed, DG-03 |
+| EXTRACTION_ERROR | Source content extracted incorrectly, DG-02 |
+| PROVENANCE_ERROR | Wrong source/version/locator, DG-02 |
+| RELATIONSHIP_ERROR | Incorrect entity/relationship, DG-03 |
+| GROUNDING_ERROR | Unsupported claim accepted, DG-08 |
+| CONFLICT_ERROR | Contradiction missed or improperly resolved, DG-06 |
+| MISSING_INFORMATION_ERROR | Required premise not identified, DG-07 |
+| FORMALIZATION_ERROR | Incorrect symbolic translation, DG-09 |
+| LOGICAL_ERROR | Invalid deduction or arithmetic, DG-09 |
+| POLICY_ERROR | Wrong applicability, precedence, requirement or exception, DG-10 |
+| UNCERTAINTY_ERROR | Important uncertainty overlooked, DG-11 |
+| CALIBRATION_ERROR | Demonstrated calibration defect, DG-12 |
+| SELF_AUDIT_ERROR | Mandatory defect not detected, DG-13 |
+| RELEASE_ERROR | Incorrect substantive release or withholding, DG-14 |
+| FORECAST_ERROR | Incorrect comparable forecast, DG-15 |
+| EXTERNAL_CHANGE | Post-decision circumstance change |
+| ACTION_DEVIATION | Different action implemented |
+| OUTCOME_EVIDENCE_ERROR | Outcome records insufficient/incorrect, DG-17 |
+| UNDETERMINED | Cause not established |
+
+Differentiate decision, prediction, verification, release and external outcome failures. One unfavorable outcome or probabilistic error cannot establish systematic miscalibration. Multiple defects may coexist or be alternative explanations.
+
+### Architecture and algorithm
+
+```mermaid
+flowchart TD
+  F[Audit defect or verified discrepancy] --> S[Load original frozen decision snapshot]
+  S --> I[Check recorded execution invariants]
+  I --> D[Backward traverse actual derivation and event dependencies]
+  D --> H[Generate typed candidate causes]
+  H --> R[Isolated counterfactual replay]
+  R --> V[Validate defect evidence and alternative explanations]
+  V --> A[ErrorAttributionReport]
+  A --> L[DG-19 target-specific learning eligibility]
+```
+
+- Preserve original inputs, selected sources, rules, exact artifact versions, recorded operations, forecast and disposition. Label later information and distinguish original accessible evidence from post-decision changes.
+- Check application-owned invariants: grounded claims have source paths; applied rules match source and effective scope; all mandatory obligations checked; unresolved blockers prevent unconditional approval; actual forecast predates outcome; numeric confidence requires applicable calibration. Supplemental LLM-proposed constraints must be validated before use.
+- Traverse actual proof/operation dependencies backward from failed claim/check/outcome. Identify earliest supported defect(s), downstream propagation and missed detection opportunities. A semantic graph path is not automatically a causal path. A correctly executing solver may consume a faulty translation; attribute translation versus execution separately.
+- Generate bounded hypotheses using taxonomy, actual trace and known external conditions. Evaluate evidence for/against each, retain competing explanations.
+- For deterministic computation D=f(x_1,...,x_n), substitute source-supported correction x_j* in an isolated replay and re-execute affected downstream dependencies under controlled configuration: D^(j)=f(x_1,...,x_j*,...,x_n). Compare failed obligation and decision. Record precise changes and unchanged controls, replay scope/version, unsupported steps and whether original state reproducible.
+- A changed result supports dependency sensitivity within the replayed computation, not necessarily real-world actual causality. Redundant or interacting errors may require bounded joint interventions; failure to change result in one replay does not rule out contribution. Neural stochastic reruns require controlled repeated comparisons where budget permits; no claim of exact internal neural cause. Never modify historical decision artifacts during diagnosis.
+- Report supported defect separately from supported contribution to outcome or recommendation failure. A verified external change need not imply internal defect. When trace/evidence insufficient, UNDETERMINED is valid.
+
+Example: source threshold INR 2M incorrectly extracted as INR 3M; formal rule >3M correctly compiled from wrong intermediate; INR 2.1M purchase does not trigger approval; grounding/audit missed source mismatch; unconditional approval released. Replaying with verified 2M threshold triggers required approval; absent approval evidence makes compliance indeterminate. Earliest supported defect is extraction; missed grounding/self-audit and release can be contributing defects where actual records establish them; do not blame solver automatically.
+
+### Attribution status and contract
+
+Use SUPPORTED (recorded evidence establishes defect), CONTRIBUTORY (evidence supports contribution to specified failure), PLAUSIBLE (hypothesis insufficiently confirmed), EXTERNAL_CHANGE (relevant change established), UNDETERMINED. Do not manufacture a numeric probability of root cause. Record counterevidence and uncertainty.
+
+```json
+{
+  "attribution_id": "ATTR-001",
+  "decision_id": "DEC-001",
+  "decision_revision": 2,
+  "failure_type": "POLICY_RELEASE_FAILURE",
+  "primary_cause": {
+    "category": "EXTRACTION_ERROR",
+    "component": "DG-02",
+    "step_id": "I-EXTRACT-004",
+    "status": "SUPPORTED",
+    "evidence_ids": ["E-002"]
+  },
+  "contributing_causes": [{"category": "SELF_AUDIT_ERROR", "status": "CONTRIBUTORY", "component": "DG-13"}],
+  "counterfactual_replay": {
+    "original_threshold": 3000000,
+    "corrected_threshold": 2000000,
+    "compliance_result_changed": true
+  },
+  "recommended_learning_target": "POLICY_EXTRACTION",
+  "automatic_activation": false
+}
+```
+
+ErrorAttributionReport also includes original/observed snapshots, failure target, causal-claim scope, actual violated invariants, evidence/step/rule refs, ranked or unordered hypotheses with support/refutation, replay configuration and result, unresolved alternatives, diagnosis limitations, resource usage and eligibility recommendation. Primary cause nullable; never force one. Diagnostic recommendation does not grant authority to update policy/model.
+
+### Acceptance
+
+NetworkX dependency traversal, existing typed interpreter/Z3, local-first gateway for bounded hypotheses, SQLite event ledger and Pydantic. Evaluate AgentRx/Who&When-inspired and injected Titanox defect cases: component/category F1, step localization accuracy, false attribution rate, multiple-cause recall, replay validity, appropriate UNDETERMINED, time/cost. Test correct solver on wrong translation, missing original trace, stochastic replay, redundant defects, external change, action deviation and unsupported root-cause allegations. No universal causal attribution guarantee.
+
+## DG-19 — Outcome-based learning
+
+**Objective:** Safely improve future knowledge, component reliability, calibrated decision confidence and forecasts using verified feedback, while preserving privacy, scope, original audits and reversibility.
+
+**Selected methodology:** Verified Feedback and Regression-Gated Learning (VFRL).
+
+### Research and adaptation
+
+| Reference | Adopt |
+|---|---|
+| Reflexion (NeurIPS 2023), https://arxiv.org/abs/2303.11366 | Textual experience without foundation-model weight changes |
+| ExpeL (AAAI 2024), https://doi.org/10.1609/aaai.v38i17.29936 | Reusable validated lessons |
+| Guo et al., On Calibration of Modern Neural Networks (ICML 2017), https://proceedings.mlr.press/v70/guo17a.html | Post-hoc reliability calibration |
+| Adaptive Conformal Inference (NeurIPS 2021), https://arxiv.org/abs/2106.00170 | Optional adaptive interval monitoring under justified conditions |
+| Selective Labels Problem (KDD 2017), https://doi.org/10.1145/3097983.3098066 | Outcomes observed selectively; avoid biased general claims |
+| Hidden Technical Debt in ML Systems (NeurIPS 2015) | Hidden feedback loops and dependencies |
+| CheckList (ACL 2020), https://aclanthology.org/2020.acl-main.442/ | Behavioral regression testing |
+| ML Test Score (IEEE Big Data 2017), https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/ | Evaluation and monitoring gates |
+| MLflow Model Registry, https://mlflow.org/docs/latest/ml/model-registry/ | Versioned artifacts, active pointer, rollback |
+| scikit-learn calibration, https://scikit-learn.org/stable/modules/calibration.html | Lightweight statistical predictor/calibrator |
+| NIST AI RMF Manage, https://airc.nist.gov/airmf-resources/playbook/manage/ | Monitoring and controlled change management |
+| NIST Adversarial ML Taxonomy, https://doi.org/10.6028/NIST.AI.100-2e2025 | Feedback/training poisoning risk |
+
+Adopt MLflow-inspired lifecycle in SQLite and protected versioned model artifacts first; no MLflow server, unrestricted reinforcement learning or continuous foundation-model fine-tuning required.
+
+### Architecture
+
+```mermaid
+flowchart TD
+  V[DG-17 verified outcome and ex-ante labels] --> G[Feedback Eligibility Gate]
+  A[DG-18 supported attribution] --> G
+  G -->|Ineligible| Q[Quarantine and record reason]
+  G -->|Eligible per target| T[Select learning target and authorized scope]
+  T --> K[Candidate scoped corrective memory]
+  T --> C[Candidate reliability/calibration model]
+  T --> F[Candidate forecast/component improvement]
+  K --> R[Independent regression and safety evaluation]
+  C --> R
+  F --> R
+  R -->|Fail or insufficient evidence| N[Retain champion and record rejected update]
+  R -->|Pass plus required approval| P[Versioned controlled activation]
+  P --> M[Monitor and rollback if warranted]
+  M --> U[Future decisions use applicable validated versions]
+```
+
+### Target-specific eligibility gate
+
+Verification and comparability are necessary for a forecast label; an ex-ante decision-quality label requires independent rubric assessment, not favorable outcome; component correction requires supported defect diagnosis and source-backed correction. A case can qualify for one target and not another.
+
+| Gate | Requirement |
+|---|---|
+| Evidence | Source-relative verified report and applicable resolution |
+| Label/target | Correct distinct target and provenance; unsupported labels quarantined |
+| Time | Pre-release features from frozen information cutoff; no future leakage |
+| Workspace | Authorized scope and explicit data-use permission |
+| Applicability | Relevant source/policy/domain/model versions |
+| Deduplication | Unique feedback identity, repeated reports not amplified |
+| Conflicts | Material contradictory feedback unresolved => no activation |
+| Privacy | Retention, authorization, export/deletion and no unauthorized cross-workspace reuse |
+| Attribution | Sufficiently supported diagnosis for targeted correction |
+| Dataset | Sample adequacy and population suitability for statistical training/validation |
+
+Quarantine failed/unverified/poisoning-suspect records; log reasons. No automatic learning from unsupported user text, arbitrary instructions, ratings or malicious source content. Enforce workspace and permissions at retrieval/training time, not merely in prompt. Avoid retaining deleted evidence in derived artifacts; invalidate/rebuild or retire affected models/lessons when required by retention policy.
+
+### Four learning targets
+
+1. **Corrective knowledge and experience:** Store verified structured lessons linked to source versions, case scope, diagnosed error and evidence. Retrieve only applicable lessons and re-ground against current sources. Case-specific by default; workspace-specific reuse where authorized and source applicable; general procedural improvements only after validation and authorization, no private case facts shared across users. A corrected threshold from one organization's policy is not a universal rule.
+2. **Component reliability:** Track observed errors by parser/format, retrieval, entity resolution, formalization, grounding, logic, audit and release. Use documented denominators, label quality, relevant populations and uncertainty. May become DG-12 pre-release features when available at that time; single observations do not establish reliable rates. Fix component implementations only through separate authorized validated change workflow.
+3. **Decision confidence:** Controlled batch training/recalibration of DG-12 predictor using verified ex-ante decision correctness y_i and actual pre-release feature vector x_i. Do not use future observed outcome success as y_i. Revalidate feature versions, missingness, scope, risk thresholds and independent splits. Compare against existing champion and simple baselines.
+4. **Outcome forecast:** Train/update DG-15 optional forecast adapters from comparable verified outcome residuals e_i=Y_i-y_hat_i. Forecast and decision-reliability targets stay separate. Changes in supplier price may affect forecast model but do not imply logical verifier error.
+
+Example corrective memory:
+```json
+{
+  "lesson_id": "LESSON-001",
+  "workspace_id": "WS-001",
+  "component": "POLICY_EXTRACTION",
+  "error_category": "EXTRACTION_ERROR",
+  "original_value": 3000000,
+  "corrected_value": 2000000,
+  "source_version_id": "POLICY-001-V2",
+  "evidence_ids": ["E-002"],
+  "lesson_scope": "SOURCE_VERSION_SPECIFIC",
+  "validation_status": "VERIFIED",
+  "activation_status": "PENDING"
+}
+```
+
+Verified lesson status is not active policy. Use explicit activation permission and revalidation on version changes; no silent source-policy rewrite.
+
+### Statistical update, selection bias and evaluation
+
+For logistic reliability model p_i=sigmoid(beta^T x_i+b), train challenger minimizing regularized binary cross-entropy:
+L(beta)=-mean_i[y_i log p_i+(1-y_i)log(1-p_i)] + lambda*||beta||_2^2.
+Use stable numerical implementation, version hyperparameters/feature schema/dataset manifest, separate training, calibration, risk-selection and independent test sets or justified grouped alternatives. Group by source/case family and chronological availability; no future features or near-duplicate leakage. Controlled batch updates rather than online update on every report; minimum sample adequacy and update frequency fixed before evaluation. Revalidate calibration and release policy after material change.
+
+Selective feedback: record all original decisions, selection/release route, action taken, feedback availability, verified eligible labels and exclusions. Illustrative 200 requests (100 released, 50 deferred, 50 rejected), 30 outcomes reported, 22 verified eligible; observed 22 are not representative by default. Obtain independently adjudicated ex-ante labels including deferred/rejected cases when feasible. No broad improvement or causal treatment claim from selective labels. Optional propensity/selection corrections require justified assumptions, known selection mechanism/overlap and sensitivity analysis. Report missingness, representativeness and uncertainty; if inadequate, keep calibration UNCALIBRATED or retain applicable previous version.
+
+### Champion–challenger activation
+
+Maintain immutable versioned champion and challenger artifacts, exact dataset lineage, evaluation reports, policy/scope and active-version pointer. Test paired held-out cases, behavioral regressions (CheckList-inspired/pytest), mandatory safety invariants, calibration, risk and coverage. Compare intended target improvement plus noninferiority constraints. For example Delta_BS=BS(challenger)-BS(champion); require appropriate statistical upper bound U(Delta_BS)<=delta and U_risk(challenger)<=alpha, together with target improvement, minimum coverage and all mandatory invariants. Delta, alpha, confidence level, loss and statistical method pre-specified; group dependence/multiplicity addressed as in DG-12/14. A favorable point estimate is insufficient. No threshold relaxation after seeing test results. For repeated updates keep fresh evaluation data or valid sequential procedure; don't continually tune against one untouched test set.
+
+If challenger fails, data insufficient, permission unavailable or critical regression detected, retain champion and record rejected candidate. If passes, activation only under explicitly authorized policy; atomically switch version pointer, ensure all affected artifacts/calibration compatible, preserve rollback version and prior decisions. Monitor drift, feedback quality, coverage and safety; rollback to previous still-applicable validated version (or disable confidence/restrict release if no valid version). Rollback must respect deletion obligations, not restore disallowed artifacts. No claim that a challenger is safe merely because it is new.
+
+Never automatically rewrite user policy, weaken mandatory gates, fabricate confidence, cross-share private facts, retrain foundation-model weights, overwrite frozen predictions/audits, or apply unverified feedback. No automatic paid inference, external action, deployment or self-modifying code authority.
+
+### Contract
+
+```json
+{
+  "learning_update_id": "LU-001",
+  "workspace_id": "WS-001",
+  "source_outcome_ids": ["OV-001", "OV-002"],
+  "attribution_ids": ["ATTR-001"],
+  "learning_target": "CONFIDENCE_CALIBRATION",
+  "champion_version": "confidence-v1",
+  "challenger_version": "confidence-v2",
+  "feedback_verification": "PASSED",
+  "evaluation": {
+    "calibration_status": "PENDING",
+    "regression_status": "PENDING",
+    "risk_validation_status": "PENDING"
+  },
+  "activation_status": "NOT_ACTIVATED",
+  "rollback_version": "confidence-v1"
+}
+```
+
+LearningUpdateReport includes target-specific eligible label IDs, scope/data-use authorization, source/policy/dataset and artifact hashes, feature/model/calibration/risk versions, split manifest, metrics and uncertainty, prespecified criteria, regression results, acceptance and activation authority, activation/rollback events, failure reasons and retention status. Preserve rejected updates as authorized metadata, not as active corrections. Registry stores artifacts in protected workspace storage with versioned SQLite pointers.
+
+### Acceptance
+
+Evaluate actual target improvements chronologically on held-out source groups: Brier/ECE/NLL, risk–coverage, forecast MAE/interval coverage, lesson grounding and transfer scope, component error rates, critical regression count, duplicate/conflicting/poisoned feedback rejection, activation and rollback correctness. Compare frozen no-learning baseline, naive outcome-as-label or uncontrolled memory baseline in sandbox only, and VFRL. Require no critical safety regressions in tested cases, sufficient independent data and predeclared thresholds. No learned improvement claimed until measured.
+
+## Phase 5 integration
+
+```mermaid
+flowchart TD
+  H[Historical UDAR and frozen prediction] --> O[Reported outcome and artifacts]
+  O --> V[DG-17 verified-outcome gate]
+  V --> C[Comparable forecast score and separate ex-ante review]
+  C --> E[DG-18 supported failure attribution]
+  C --> G[DG-19 eligibility per learning target]
+  E --> G
+  G --> R[Versioned candidate learning update]
+  R --> T[Independent calibration regression and risk tests]
+  T -->|Fail| Q[Retain current applicable version]
+  T -->|Pass and authorized| A[Controlled activation]
+  A --> M[Monitor and rollback]
+  M --> F[Future decision runs]
+  V --> L[Linked outcome/attribution/learning audit events]
+  E --> L
+  T --> L
+  A --> L
+```
+
+Use existing Docling, parsers, verification engine, NumPy/SciPy, NetworkX, typed interpreter/Z3, shared gateway, SQLite scoped memory, scikit-learn, Pydantic, pytest and event ledger. Bounded isolated replay; no separate graph database, reinforcement-learning environment or autonomous self-modification framework. Learning workspace-specific by default, batch updates, minimum sample fixed before evaluation, source-grouped/chronological split, critical regression blocks activation, risk recalibration on material update, immutable versioned artifacts with controlled rollback.
+
+---
+
+# Complete Titanox design — All five phases
+
+## Objective and dependency overview
+
+| Phase | Discussion objectives | Design |
+|---|---|---|
+| 1 — Decision and evidence foundation | DG-01–05 | SCDP, VFPT, PTEG, INSRT, VEDT |
+| 2 — Verification and validation | DG-06–10 | CHCD, POIGA, MCGV, SGLV, SGPV |
+| 3 — Trust and decision reliability | DG-11–14 | FCTP, CDRE, IEGSA, RCSDM |
+| 4 — Decision accountability | DG-15–16 | EGCOM, UDAR |
+| 5 — Feedback and continuous improvement | DG-17–19 | VOC, EGFA, VFRL |
+
+```mermaid
+flowchart TD
+  U[User query and multimodal case sources] --> P1[Phase 1: typed request provenance evidence graph candidate and trace]
+  P1 --> P2[Phase 2: grounding conflicts gaps logic and policy]
+  P2 --> P15[DG-15: measurable conditional predictions where justified]
+  P15 --> T[DG-11: uncertainty diagnostics]
+  T --> A[DG-13: independent audit of candidate and predictions]
+  A --> R{Repair within shared budget?}
+  R -->|Yes| P1
+  R -->|No or resolved| C[DG-12: applicable calibrated reliability]
+  C --> G[DG-14: deterministic release disposition]
+  G --> D[DG-16: transactional UDAR and prediction freeze]
+  D --> Y[Advisory response or explicit defer abstain escalate]
+  D --> X[Authorized export and Technical Inspector]
+  D --> O[Later reported outcome evidence]
+  O --> V[DG-17: outcome verification and ex-ante review]
+  V --> E[DG-18: supported failure attribution]
+  V --> L[DG-19: target-specific feedback eligibility]
+  E --> L
+  L --> B[Challenger and independent regression gate]
+  B -->|Rejected| N[Retain champion]
+  B -->|Accepted and authorized| M[Activate version and monitor rollback]
+  M --> P1
+```
+
+Runtime is dependency-driven, not a rigid sequence by discussion ID. In particular DG-08 grounding happens before accepted facts feed symbolic inference, DG-15 material forecasts are verified before release, DG-13 final audit precedes DG-12 final confidence and DG-14 disposition, and DG-16 persists before substantive delivery. Audit event capture is cross-cutting. Phase 5 operates after original decision using linked new observations and does not rewrite history.
+
+## Shared stack and boundaries
+
+| Capability | Selected candidate |
+|---|---|
+| LLM | Ollama local-first; explicitly authorized Groq/Gemini fallback; Titanox gateway |
+| Document intelligence | Docling + format-specific parsers |
+| Data models | Pydantic and versioned JSON Schema |
+| Canonical persistence | SQLite source/version, graph, audit, model-registry records |
+| Graph | Scoped NetworkX MultiDiGraph projection |
+| Retrieval | FTS5/BM25, local embeddings/vector index, graph expansion, RRF |
+| Semantic checks | Local DeBERTa NLI candidate + bounded gateway escalation |
+| Logic and policy | Restricted AST, trusted typed interpreter, Z3 |
+| Trust | Four-channel diagnostics, sample-based semantic entropy |
+| Reliability | Scikit-learn predictor/calibrator, valid held-out risk selection |
+| Orchestration | Typed bounded FSM; one shared repair budget |
+| Outcomes | Typed conditional computation; optional validated forecast/causal adapters |
+| Audit | Canonical event ledger, SHA-256, canonical manifests, JSON/HTML/PDF/authorized ZIP |
+| UX | Existing conversational workspace and Technical Inspector; React Flow/ELK candidates |
+| Learning | Verified scoped memory and controlled batch champion–challenger registry |
+| Regression | pytest and CheckList-inspired behavioral tests |
+
+All technology choices are design candidates subject to license, compatibility, hardware, privacy and measured feasibility. Do not treat the evidence graph as causal truth, infer private neural chain of thought, fabricate data or probabilities, let confidence override failed mandatory gates, equate outcome success with decision correctness, or allow autonomous external actions. Core offline mode requires local assets, parsers, embedding/NLI/inference and zero external network including telemetry. Cloud requires explicit policy/authorization. No spending authorized. Bounded global resource and inference budgets still require numeric limits and target-hardware verification; 2 corrective rounds shared across Phases 2–3, 5–10 neural samples and 3–5 scenarios are provisional starting parameters, not independent multiplying budgets.
+
+## End-to-end acceptance and evaluation
+
+Maintain shared versioned contracts, source ownership and exact revision/snapshot matches for all artifacts. Apply original repository requirements and independent gates. Evaluate public benchmark-inspired component cases (access/license checks first), at least two unrelated domains and all six required formats, source-grouped/chronological splits, comparable baseline conditions and explicit uncertainty intervals. Separate synthetic injected defects from public/real source-grounded cases. Record actual usage, cost, latency, memory and limitations; no fabricated benchmark scores.
+
+| Phase | Key end-to-end metrics |
+|---|---|
+| 1 | Request/candidate accuracy, provenance coverage/locator fidelity, graph and retrieval F1/recall, actual evidence dependency precision/recall, trace completeness |
+| 2 | Conflict detection, critical gap recall, grounding F1, translation and deduction correctness, false compliance |
+| 3 | Uncertainty/error discrimination, calibration Brier/ECE/NLL, self-audit defect detection/repair, false acceptance and risk–coverage |
+| 4 | Outcome spec resolvability, calculation/forecast accuracy, temporal integrity, audit completeness/reference/export consistency |
+| 5 | Verified comparable scoring, ex-ante quality, supported failure attribution, target-specific learning improvement and regression/rollback correctness |
+
+Mandatory integrated cases beyond earlier phase lists:
+- Deterministic consequence derived under explicit assumptions; future outcome not guaranteed; statistical probability absent without validation.
+- Material prediction audited before release; frozen cutoff before outcome; new later evidence never retroactively enters original snapshot.
+- Different action/changed condition/unresolved horizon => appropriate noncomparability; verified unfavorable outcome from justified decision and favorable outcome from unjustified decision.
+- Extraction defect propagates through valid solver computation; missed audit defect; alternative contributing causes; insufficient trace yields UNDETERMINED.
+- Wrong feedback correction, duplicate feedback, selected labels, unauthorized cross-workspace reuse, poisoned feedback and deletion of learning inputs.
+- Improved average metric with critical safety regression or insufficient risk/coverage validation => challenger rejected; historical active version unchanged; authorized activation and rollback tested.
+- Complete actual audit includes failed checks; source references resolve or explicit gaps; PDF/HTML/JSON views agree, modified bundle detected relative to trusted manifest, redaction/deletion and export isolation.
+- Persistence failure blocks audited substantive release; no automatic external action, policy rewrite, fabricated confidence or hidden retry loop.
+
+## Final discussion checkpoint — Phases 1–5
+
+**19/19 user-selected discussion designs recorded (100% documentation progress).** All five phases have selected methodologies, integration, algorithmic descriptions, data-contract examples, candidate stack and acceptance criteria. This does not mean 19 canonical OBJ deltas approved, architecture accepted, software implemented or benchmark results achieved. The existing 18-item OBJECTIVES.md register and carried-forward ADRs remain authoritative; cross-mapping is explicitly preserved.
+
+**Consolidation decisions:** separate prediction accuracy and ex-ante decision quality; separate verification, comparability and outcome scoring states; distinguish evidence of a defect from proof of causal contribution; choose target-specific learning eligibility; keep registry workspace-scoped by default; use detached integrity manifests to avoid self-hash; transactionally persist release disposition before delivery; preserve earlier checkpoint history. These clarify prior discussions, not independently approved new canonical ADRs.
+
+**Remaining gates before implementation approval:** reopen primary research sources and verify licenses/versions, review objective coverage and cross-contract semantics against IDEA/OBJECTIVES/CONSTRAINTS and existing ADRs, independent research/architecture review, verify hardware/quota/time/token/storage feasibility, security/privacy and deletion plan, statistical sample adequacy, pre-specified risk/coverage/acceptance thresholds and reproducible benchmark plan. Material risk tolerances, human-review policy, activation permissions, exact global budgets and retention details require validation/approval. No tests, model fitting or empirical evaluation performed in this documentation task. No deployment, spending, submission, code changes or implementation tickets authorized.
+
+**PR scope:** working design documentation only. Review the full lifecycle design and outstanding gates before merging; merge alone does not certify technical correctness or authorize implementation.
