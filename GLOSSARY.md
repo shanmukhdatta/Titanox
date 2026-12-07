@@ -1,6 +1,8 @@
-# TrustChain AI
+# Titanox
 
-TrustChain AI supports questions and decisions across domains using sources supplied for the user's current context.
+Titanox supports questions and decisions across domains using sources supplied for the user's current context.
+
+The earlier prototype is named TrustChain AI in some existing source files. Use **Titanox** for the product; preserve historical code names unless a reviewed migration authorizes renaming.
 
 ## Language
 
@@ -81,3 +83,43 @@ A disagreement between supplied records about an **Outcome** that prevents it fr
 
 **Correction**:
 An evidence-backed change to a claim, rule interpretation, or **Decision** after an error is identified; the earlier **Decision Record** remains available.
+
+
+**Source Region**:
+A page passage, cell, range, or image area identified within a **Source Version** as the origin of a specific claim, rule, or observation.
+
+**Source Snapshot**:
+The identified set of **Source Versions** and selected context held fixed for a particular decision attempt.
+
+**Validated Claim**:
+A **Candidate Claim** whose status has been checked against the relevant **Source Region**; validation establishes its source-relative standing, not independent real-world authenticity.
+
+**Rule Check**:
+The result of applying an interpreted rule to the known case facts. It may be satisfied, violated, conflicting, or indeterminate.
+
+**Decision Candidate**:
+A proposed answer or recommendation that has not passed the final release obligations.
+
+**Release Disposition**:
+The recorded decision on what may be communicated as an advisory answer, conditional finding, supported rejection, deferral, escalation, or abstention.
+
+**Prediction**:
+A statement recorded before observing a later **Outcome**, specifying what is expected under declared conditions and limits.
+
+**Prediction Contract**:
+The recorded conditions, measure, time horizon, and other requirements needed to compare a **Prediction** with a later **Outcome**.
+
+**Comparability**:
+Whether a supplied **Outcome** can be validly compared with the frozen **Prediction**, given the same measure, conditions, and time horizon.
+
+**Error Attribution**:
+An assessment of which evidenced failure or limitation may have contributed to an incorrect or unsupported outcome; a discrepancy alone is not causal proof.
+
+**Learning Candidate**:
+A proposed versioned change based on eligible, verified feedback. It does not affect future **Decisions** until the relevant evaluation and activation requirements pass.
+
+**Regression Gate**:
+A required evaluation of a proposed change against prepared cases and critical invariants before its activation.
+
+**Audit Gap**:
+An explicit limit on reproducing or inspecting a historical **Decision Record**, for example because supporting private source content was deleted.

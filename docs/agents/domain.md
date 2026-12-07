@@ -21,3 +21,12 @@ Use the terms defined in `GLOSSARY.md` in issue titles, proposals, hypotheses, a
 ## Flag ADR conflicts
 
 If a proposed change contradicts an existing ADR, identify the conflict and explain why the decision may need revisiting.
+
+
+## Distinct decision records
+
+- `docs/adr/` holds existing carried-forward **product** ADRs and any future approved product-level trade-off recorded by domain-modeling; do not rewrite history.
+- `decisions/` holds **formal independently reviewed objective decisions** (`ADR-OBJ-XX-rN.md`) and is constrained by `PLANNING_PROFILE.md` and `scripts/check_planning.py`.
+- `TITANOX_DESIGN.md` and `docs/design/` describe **user-selected but not independently approved** methodology candidates. They are neither ADRs nor verification manifests.
+
+Do not invent a multi-context `GLOSSARY-MAP.md`; the existing workspace, evidence, decisions and outcomes share a single product vocabulary. If a genuine bounded-context split emerges during grilling, resolve it explicitly first.
