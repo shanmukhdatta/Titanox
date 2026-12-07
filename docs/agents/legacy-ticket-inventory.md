@@ -22,7 +22,7 @@ Source: 17 legacy Markdown tickets under `.scratch/trustchain-ai/issues/`, revie
 | 16 | Private data control | documented-complete | Historical acceptance checkboxes checked; not reverified |
 | 17 | Full multidomain acceptance | documented-partial | Recorded unchecked acceptance item |
 
-**14** legacy tickets contain only checked acceptance boxes and **2** contain unchecked boxes (07, 17). Ticket **14** also documents remaining DOCX, spreadsheet and visual feedback-learning scope despite checked acceptance boxes for its narrower PDF behavior. Therefore these numbers do **not** establish that 15 full features are generally complete.
+**15** legacy tickets contain only checked acceptance boxes and **2** contain unchecked boxes (07, 17). Ticket **14** also documents remaining DOCX, spreadsheet and visual feedback-learning scope despite checked acceptance boxes for its narrower PDF behavior. Therefore these numbers do **not** establish that 15 full features are generally complete.
 
 All 17 still have `**Status:** ready-for-agent`, which is a **triage** state, not the code-completion state. Preserve legacy `**Blocked by:**`, completed commits, checkboxes and partially implemented notes. Do **not** select all 17 as new work or mark any of them independently verified. Before further implementation, inspect and test each actual capability against the proposed DG designs and 18 canonical OBJ requirements. An approved new specification and its fresh dependency-aware tickets should supersede, not overwrite, the historical prototype tracker.
 
