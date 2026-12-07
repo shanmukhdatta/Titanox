@@ -31,15 +31,8 @@ Used by `/wayfinder`. The map is a file with one child file per ticket.
 - Claim: set `Status: claimed` and save before starting work
 - Resolve: append the answer under `## Answer`, set `Status: resolved`, then add a gist and link to the map's Decisions-so-far
 
+## Fresh implementation baseline
 
-## Recorded completion versus triage status (Titanox extension)
+The old prototype's 17 tickets were archived on the [historic branch](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild/.scratch/trustchain-ai/issues). No implementation tickets currently exist on active `main`; `.scratch/` is created lazily when the approved `/wayfinder` or `/to-tickets` workflow has something to record. The previous ticket completion data must not be treated as accepted new work or fresh test evidence. The five triage roles remain unchanged, and a ticket's triage status does not prove completion.
 
-Matt's five triage roles describe **issue intake readiness**, not whether a legacy feature is implemented. All 17 older `.scratch/trustchain-ai/issues/` files were left at `ready-for-agent` even though some include checked acceptance boxes or partial-implementation notes. Do not infer that 17 jobs remain to implement or that all checked boxes passed a fresh test run.
-
-A separate optional field for **legacy tickets only** records the state of the *historical documentation*:
-
-- `**Work state:** documented-complete` — all recorded checklist items checked, but runtime/tests **not re-verified** in this documentation pass.
-- `**Work state:** documented-partial` — explicit unchecked acceptance or remaining modality/scope described; not complete.
-- `**Work state:** unverified` — no sufficient recorded completion evidence.
-
-Do not substitute these values for the five triage statuses and do not create new triage labels. New `/to-tickets` items may use their standard upstream fields and are only selectable for implementation after Titanox's architecture/design and user-authorization gates pass. Before scheduling work, inspect the actual acceptance criteria, prior commits, active dependencies and latest code, then validate with tests. See [legacy-ticket-inventory.md](legacy-ticket-inventory.md). An archived completed ticket is not a reusable new feature ticket.
+New implementation tickets require a settled specification, current dependency map, applicable architecture approval and explicit user authorization. Read [the fresh-start manifest](../../docs/fresh-start.md) before reviving any legacy ticket.

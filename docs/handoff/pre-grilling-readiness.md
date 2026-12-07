@@ -1,50 +1,41 @@
-# Titanox — pre-grilling engineering handoff
+# Titanox — pre-grilling handoff for a fresh implementation
 
-Date: 2026-12-08  
-Base reviewed: `main` at `48cef6efcee3b0f31a58bef9ecf6911c6b97cd5c`  
-Purpose: **prepare the repository for focused Matt Pocock `/grill-with-docs`**, not authorize implementation.
+Date: 2026-12-08. The main branch is a **documentation and architectural planning baseline**, deliberately without application code. The older TrustChain AI prototype and its tickets/tests are safely retained at [archive/trustchain-prototype-before-rebuild](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild). See [fresh-start manifest](../fresh-start.md).
 
-## Confirmed at source
+## Current documented status
 
-- The current working design records **19/19 discussion methodologies (DG-01–19)** across five phases; the independent canonical objective ledger remains **0/18 APPROVED**, which is a different metric.
-- `trustchain/`, its existing test suite, and 17 legacy implementation tickets remain. Recorded checklist completion is not re-executed testing; general visual interpretation, broad natural-language policy coverage, and broader learning are incomplete/unverified.
-- Matt's setup convention is already represented by `AGENTS.md`, `docs/agents/`, root `GLOSSARY.md`, `docs/adr/`, and local Markdown tracker `.scratch/`. Do not fabricate a second `CLAUDE.md`, another glossary map, or a duplicate tracker.
-- Existing ten carried-forward product ADRs (`docs/adr/`) and formal objective decisions (`decisions/`) are distinct. The current design is not an independently accepted ADR series.
+- **19/19** user-selected DG methodology designs are recorded in `TITANOX_DESIGN.md` and the six linked phase/integration documents.
+- **0/18** canonical OBJ architecture approvals are recorded in `PROGRESS.md`. These are separate ledgers.
+- Existing ten product ADRs remain under `docs/adr/`; `decisions/` is reserved for independently reviewed objective approvals.
+- The local Markdown tracker is configured in `docs/agents/issue-tracker.md`, but no old implementation tickets remain active in `main`. A new `.scratch/` should be created **only** when the relevant scope is ready.
+- The custom architecture approval skill and `scripts/check_planning.py` remain. Product tests do not exist in the new baseline.
 
-## Navigation for the next agent
+## Reading order for the next agent
 
-| What to read | Where |
+| Intent | Read |
 | --- | --- |
-| Operating instructions, authority and stop conditions | `AGENTS.md` |
-| Product scope and hard requirements | `IDEA.md`, `OBJECTIVES.md`, `PROBLEM_STATEMENT.md`, `CONSTRAINTS.md` |
-| Methodology overview and DG/OBJ navigation | `TITANOX_DESIGN.md` |
-| Exact methodological reasoning/details | `docs/design/01-*` through `06-*` |
-| Current code capability and known limits | `README.md`, `docs/prototype-status.md`, `trustchain/`, `tests/` |
-| Vocabulary and existing decisions | `GLOSSARY.md`, `docs/adr/`, `docs/agents/domain.md` |
-| Approval checks and research evidence | `PLANNING_PROFILE.md`, `PROGRESS.md`, `PLAN.md`, `ARCHITECTURE.md`, `research/`, `decisions/` |
-| Legacy ticket interpretation | `docs/agents/issue-tracker.md`, `docs/agents/legacy-ticket-inventory.md` |
-| Matt Pocock skill version and flow | `docs/agents/upstream-workflow.md` |
+| Authority and scope | `AGENTS.md`, `IDEA.md`, `OBJECTIVES.md`, `CONSTRAINTS.md`, `PROBLEM_STATEMENT.md` |
+| Methodology and integration | `TITANOX_DESIGN.md`, relevant `docs/design/` chapters |
+| Terminology and carried-forward decisions | `GLOSSARY.md`, `docs/adr/`, `docs/agents/domain.md` |
+| Architecture status and review requirements | `ARCHITECTURE.md`, `PLAN.md`, `PROGRESS.md`, `PLANNING_PROFILE.md`, `references/README.md` |
+| Workflow convention | `docs/agents/upstream-workflow.md`, `docs/agents/issue-tracker.md` |
+| Historical comparison only when needed | `docs/fresh-start.md` → archive branch |
 
-## Remaining material gates
+## Gates still unresolved
 
-- Independent research/architecture review of every canonical objective, actual source/version/license verification, full DG-to-OBJ requirement coverage and shared contract reconciliation.
-- Baseline tests on a compatible runtime, existing-code coverage inventory, exact cross-module schema/ID semantics, source/version deletion and audit integrity.
-- Resource feasibility and numeric budgets (local model hardware/RAM, provider quotas, cost, runtime, latency, storage, cancellation, retries); network/privacy and consent policy.
-- Evaluation packs for two unrelated unseen domains and all six formats; held-out label provenance; prespecified calibration applicability, risk/coverage and critical-failure thresholds.
-- User decisions on material risk tolerance, human-review categories, external-provider authorization, retention, activation permission, deployment goals, and implementation-scope approval.
+1. Cross-map 19 DG designs to 18 canonical objectives and record independent, current-version research/reviews for applicable gates (source/license, shared contracts, security/privacy, coherence, resource fit, acceptance tests and audit integrity).
+2. Validate target hardware and availability, local/cloud provider policy, model/assets size, global inference budgets, uploads/parsers, latency, storage, and costs.
+3. Define labelled two-domain/six-format evaluation, source-grouped splits, calibration and risk bounds, human-review categories and user-authorized activation/deployment limits.
+4. Align what a source-relative verification can establish versus real-world truth; prevent fabricated confidence, forgotten exceptions, stale proof reuse and unsafe corrections.
 
-## Definition of handoff-ready for grilling
+## What to do first
 
-An agent can find the latest design without mistaking it for reviewed architecture; understand the current prototype; locate all source-of-truth and approval constraints; and understand the legacy ticket status independently of triage labels. This does **not** mean fully implementation-ready.
+**Confirm Matt Pocock skills are actually available in the coding environment.** The repo points to their conventions but does not install them automatically. Then start a focused `/grill-with-docs` session:
 
-## First focused task
+> Design the first end-to-end verified decision flow from a clean codebase: workspace and selected immutable source versions → candidate claim and evidence retrieval → grounding/opposing-evidence search → symbolic rule verification → bounded self-audit → release disposition → persisted technical audit and source navigation. Keep DG and OBJ IDs distinct, identify the smallest credible vertical slice, research technical uncertainties independently, and ask me only about material choices. Update glossary and ADRs only when justified. Do not implement or generate tickets before independent Titanox approvals and my authorization.
 
-In the working repository, verify Matt's skills are actually installed; then begin `/grill-with-docs`:
+If cross-module unknowns cannot fit one session, use `/wayfinder` for a scoped map, then proceed to `/to-spec` after the relevant architecture gates and approval.
 
-> Reconcile the **first end-to-end decision** with current code and the working design: frozen source/version snapshot → candidate claim → validated evidence and opposing evidence → symbolic check → self-audit → release disposition → persisted decision and inspection. Ask only for material trade-offs; research factual uncertainties. Record new agreed vocabulary/ADRs only when justified. Do not start new app implementation or create implementation tickets until Titanox's independent gates and explicit user approval pass.
+## Verification note
 
-If that scope reveals multiple large unresolved dependency branches, use `/wayfinder` as a scoped decision map before `/to-spec`.
-
-## Verification status
-
-Source-level organization and link checks are separate from runtime tests. No independent subagent dispatch, fresh product-test execution, actual model fitting, full architecture approval, or cloud-provider live call is claimed by this handoff. The final GitHub PR should record any actual structural validation or unexecuted checks without invention.
+The documentation cleanup and archive are repository operations; they do **not** constitute independent engineering review or tests. Verify the retained planning validator and its unit tests locally. No installed skills, new model access or app runtime readiness was verified through this handoff.

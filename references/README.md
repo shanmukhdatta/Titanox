@@ -33,6 +33,11 @@ The user explicitly authorizes copying the workflow between their named reposito
 
 ## Current design authority pointers
 
-`TITANOX_DESIGN.md` is now the **working methodology index** for the 19 user-selected DG discussion items, with all original detailed design text preserved in `docs/design/01-*` through `06-*`. Its methods are **not independently approved architecture** and never override `IDEA.md`, `OBJECTIVES.md`, official requirements, or carried-forward `docs/adr/` constraints. The existing implementation evidence in `trustchain/`, `tests/` and its dated README snapshot is reviewed separately from the proposed stack.
+`TITANOX_DESIGN.md` is now the **working methodology index** for the 19 user-selected DG discussion items, with all original detailed design text preserved in `docs/design/01-*` through `06-*`. Its methods are **not independently approved architecture** and never override `IDEA.md`, `OBJECTIVES.md`, official requirements, or carried-forward `docs/adr/` constraints. Historical implementation evidence is preserved on the [archive branch `archive/trustchain-prototype-before-rebuild`](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild), not in current `main`. It is available for comparison but is not evidence of a newly implemented full design.
 
 The Matt Pocock workflow source is pinned at [mattpocock/skills commit b2fb441](https://github.com/mattpocock/skills/tree/b2fb44151ea2afdfc7a15b5928eff495285e2dc4). Its setup/agent-document conventions are adapted to Titanox's existing local Markdown tracker, not copied as new product requirements. See `docs/agents/upstream-workflow.md`.
+
+
+## Fresh-start reset (8 December 2026)
+
+The archived repository at commit `8b742ae27980576b4b6302df2cfac573cfbcb49e` preserves the entire previous prototype, test corpus, older specifications and dated preparation reports. Following user direction, those 69 tracked files were removed from active `main`; the product requirements, 19-design methodology, ten carried-forward ADRs and formal 18-objective review workflow were retained. See [docs/fresh-start.md](../docs/fresh-start.md). The removal is a working-tree reset, not a claim of duplicated or worthless evidence.

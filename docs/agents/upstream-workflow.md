@@ -17,11 +17,11 @@ This is a **process reference for Titanox**, not a product requirement or proof 
 - Issue tracker: `.scratch/<feature>/spec.md` and `.scratch/<feature>/issues/NN-slug.md` (the existing local Markdown tracker).
 - Domain: single context, root `GLOSSARY.md` and `docs/adr/`. Separate `decisions/` is Titanox's formal-reviewed objective ledger, not a second Matt Pocock domain context.
 - Triage: five existing canonical statuses only. A separate legacy implementation-documentation work-state inventory does not change these roles.
-- Skill availability: **not verified in this conversation's coding environment**. Before invoking `/grill-with-docs` confirm the installed versions and available skill names rather than assuming Markdown mentions install the skills.
+- Skill availability: **not verified in this conversation's coding environment**. Fresh `main` intentionally contains no application code; the older implementation is retained in an archive branch. Before invoking `/grill-with-docs` confirm the installed versions and available skill names rather than assuming Markdown mentions install the skills.
 
 ## Recommended scoped route
 
-1. Read `docs/handoff/pre-grilling-readiness.md`, `TITANOX_DESIGN.md`, `README.md`, and applicable current code.
+1. Read `docs/handoff/pre-grilling-readiness.md`, `TITANOX_DESIGN.md`, `README.md`, and consult archived code only if a historical comparison is genuinely useful.
 2. Verify skills available in the actual coding environment. If not, install them using their documented method and confirm they load. Avoid duplicate installations.
 3. Run a focused `/grill-with-docs` for the first end-to-end slice: source snapshot → candidate/grounding → verification → frozen audited decision. The user decides material trade-offs; the agent researches factual/technical uncertainties.
 4. Use `/wayfinder` only if unresolved decisions require multiple interdependent sessions. Do not let it replace the implementation specification.

@@ -30,7 +30,7 @@
 ## Current design status
 
 **Documentation: 19/19 conversational DG items recorded (five phases, 100%).**
-**Formal objective approval: 0/18 canonical OBJ designs independently approved as recorded in `PROGRESS.md`.** These are different counts; do not conflate them. The existing `trustchain/` prototype and its tests are preserved, but do not implement the complete proposed architecture.
+**Formal objective approval: 0/18 canonical OBJ designs independently approved as recorded in `PROGRESS.md`.** These are different counts; do not conflate them. The older `trustchain/` prototype and tests are preserved on the [archive branch](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild), but were intentionally removed from active `main` for a fresh implementation.
 
 The DG methodology names, technology selections, data-contract sketches, parameter starting points, and examples describe **user-selected working approaches**, not proven correctness, general calibration, production readiness, or permission to spend/deploy. The authoritative product scope remains `IDEA.md`, `OBJECTIVES.md` and applicable carried-forward ADRs. Independent design approvals and their exact evidence live under `decisions/` and `research/` after the established gates pass.
 
@@ -77,7 +77,7 @@ Additional cross-cutting canonical scope: OBJ-01 workspace lifecycle; OBJ-16 con
 
 ## Operational boundaries and next step
 
-- Existing source and prototype behavior: [README.md](README.md), [docs/prototype-status.md](docs/prototype-status.md).
+- New clean implementation baseline: [README.md](README.md) and [docs/fresh-start.md](docs/fresh-start.md). Historical prototype behavior is accessible from the archive branch.
 - Architectural checkpoint and proposed structure: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Source authority and existing decisions: [references/README.md](references/README.md), [docs/adr/](docs/adr/).
 - Formal preflight, approval and review obligations: [PLANNING_PROFILE.md](PLANNING_PROFILE.md), [PROGRESS.md](PROGRESS.md), [research/](research/), [decisions/](decisions/).

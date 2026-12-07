@@ -1,5 +1,7 @@
 # Phase 1 — Decision and evidence foundation
 
+> **Fresh-start note (8 December 2026):** Descriptions of “existing” packages, adapters, pipelines or tests inside the retained 2026 methodology discussion refer to the archived legacy proposal/prototype, **not to current implementation on `main`**. The active project intentionally has no app code; these methods are candidates pending independent review, feasibility tests, and approval. See [fresh-start manifest](../fresh-start.md).
+
 > **Working design, not independently approved architecture.** DG-01–05. This document preserves the user-selected methodology and records future validation obligations.
 
 ## DG-01 — Decision generation
