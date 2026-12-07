@@ -1,38 +1,34 @@
-# Titanox architecture checkpoint
+# Titanox — architecture checkpoint
 
-No new architecture is approved by this preparation. Existing product scope: conversational decision support combining neural interpretation with source-grounded symbolic reasoning, evidence graph, self-audit, uncertainty and verified outcome feedback. This is a direction, not a researched selection of algorithms or technologies.
+**Formal status: NOT STARTED, 0/18 independently approved canonical objectives.** The **19/19 DG methodology discussions are documented**, which is a different measure and does not confer approval. No current application implementation exists on active `main`. Prior prototype and tests are preserved in the [archive branch](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild).
 
-## Existing design seeds
+## Current conceptual design (working, not accepted)
 
-- IDEA.md: current required observable product behavior.
-- docs/adr/: ten carried-forward decisions about source grounding, graph reasoning, scoped learning, outcomes, versioning/deletion, proof obligations, candidate validation and confidence separation.
-- Existing product and reasoning-engine specifications remain proposed design seeds. See references/README.md and READINESS.md for conflicts with older proposals.
+Titanox is a conversational decision-support workspace combining source-grounded neural interpretation, an operational evidence graph, symbolic reasoning, evidence checks, bounded self-audit, calibrated reliability where supported, and later verified outcome feedback.
 
-## Contracts to establish in preflight
+The [working design index](TITANOX_DESIGN.md) leads to six detailed chapters:
 
-Source/version/region identity; candidate versus grounded claims/rules; fact and check states; workspace ownership; evidence-use roles; decision snapshot and release gate; run cancellation/idempotency; outcome verification; feedback versions; deletion/audit gaps; resource and evaluation boundaries. These are design obligations, not newly approved schemas.
+1. [Decision and evidence foundation](docs/design/01-decision-evidence.md) — DG-01–05.
+2. [Verification and validation](docs/design/02-verification.md) — DG-06–10.
+3. [Trust and reliability](docs/design/03-trust-reliability.md) — DG-11–14.
+4. [Decision accountability](docs/design/04-accountability.md) — DG-15–16.
+5. [Feedback and controlled learning](docs/design/05-feedback-learning.md) — DG-17–19.
+6. [Whole-system integration and evaluation](docs/design/06-integration-and-evaluation.md).
 
-No accepted objective delta, measured feasibility or implementation result exists yet.
+These methodology candidates need independent research, license/compatibility checks, resource benchmarking, shared schema contracts, privacy review, and acceptance criteria validation. Do not silently promote proposed packages or numerical thresholds to approved technology decisions.
 
-## Preserved prototype
+## Invariants to resolve through design gates
 
-The consolidation into main retains the prior trustchain/ prototype, tests, requirements, README, implementation tickets and bounded calibration files from integration/trustchain-ai (596b133317cf4d095c504cddcd8359cf75bf3670). These are existing implementation candidates, not new independently accepted architecture deltas. Research must compare their actual behavior against the register and preserve work while identifying gaps.
+- Identifiers and immutability: Source/SourceVersion/SourceRegion; snapshots, workspace identity, claim/rule/proof identity; run/decision/outcome/learning versions.
+- Candidate versus grounded fact, four truth states, policy check states, and opposing-evidence search.
+- Deterministic release with matching candidate revision/snapshot, actual provenance and audit persistence before user-visible substantive decisions.
+- Cancellation, retries and finite correction budgets; no fabricated progress.
+- Deletion and retention semantics, workspace isolation, model-provider authorizations, offline mode and feedback-poisoning defenses.
+- Numeric uncertainty/calibration and evaluation population boundaries; unfamiliar and uncalibrated cases must not gain invented correctness probabilities.
+- Two unrelated unseen domains, six formats and reproducible, independent evaluations.
 
+## Authority and formal publication
 
-## Current working methodology architecture — not yet accepted
+`IDEA.md`, `PROBLEM_STATEMENT.md`, `OBJECTIVES.md`, `CONSTRAINTS.md` and carried-forward `docs/adr/` define product boundaries. `PLANNING_PROFILE.md` specifies eight review gates. `PROGRESS.md` is the actual formal ledger; independently accepted objective decisions will be written to `decisions/` with corresponding real research/gate evidence under `research/`.
 
-The complete 19-item user-selected methodology discussion has now been recorded and split for navigation. It is **not** an independent architectural approval and must not be mapped to 18 canonical objective approvals automatically.
-
-- [Design index and preliminary DG-to-OBJ crosswalk](TITANOX_DESIGN.md)
-- [Decision and evidence foundation](docs/design/01-decision-evidence.md)
-- [Verification](docs/design/02-verification.md)
-- [Trust and reliability](docs/design/03-trust-reliability.md)
-- [Accountability](docs/design/04-accountability.md)
-- [Outcome feedback and learning](docs/design/05-feedback-learning.md)
-- [Whole-system integration and evaluation](docs/design/06-integration-and-evaluation.md)
-
-The proposed shared pipeline distinguishes: unverified candidates and evidence-backed claims; source-relative grounding and external truth; symbolic check and semantic interpretation; decision evidence quality and evaluated decision reliability; ex-ante decision validity and later outcome correctness. It places independent audit before final confidence/release and preserves a frozen audited decision snapshot before later outcome-driven updates.
-
-The technology stack named in the working design is **candidate technology only**. Component/version/licensing, target-hardware feasibility, security and source deletion behavior, shared schema coherence, reproducible benchmark adequacy, and independent review remain required by `PLANNING_PROFILE.md`. Existing `trustchain/` code must be compared stage-by-stage rather than assumed to implement the working design.
-
-See [pre-grilling handoff](docs/handoff/pre-grilling-readiness.md) for immediate next work. Preserve this file's checkpoint conventions; approved objective headings and manifests are published only through the canonical planning workflow.
+The planning validator checks exact canonical headings and manifests. Do not create accepted `OBJ-XX` architecture sections or mark a gate PASS unless the prescribed independent review actually occurred. The [pre-grilling handoff](docs/handoff/pre-grilling-readiness.md) explains the next step.

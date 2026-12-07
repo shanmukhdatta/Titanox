@@ -1,34 +1,35 @@
 # Titanox
 
-**Titanox** is a private, conversational, source-grounded neuro-symbolic advisory workspace. The user supplies documents, policies, tables, and visuals; the intended product traces claims to the supplied evidence, reasons with explicit rules, identifies conflicts or missing information, audits releases, and evaluates later outcomes without inventing certainty.
+Titanox is a planned **private, source-grounded, self-auditing neuro-symbolic advisory workspace** for questions and decisions using user-supplied PDFs, DOCX, CSV, XLSX, PNG and JPEG files. The product intends to preserve provenance and reasoning traces, identify conflicts and missing information, verify rules, express uncertainty honestly, and evaluate later outcome feedback.
 
-## What exists today
+## Clean implementation baseline
 
-The repository retains an **earlier bounded prototype named TrustChain AI** in `trustchain/`. It supports private sessions, document/source management, cited source-relative answers, narrow deterministic rule checks, a basic evidence graph, recorded decision runs, audits, outcomes, and limited feedback. This is **not yet** the full 19-methodology implementation; general natural-language rule interpretation, grounded visual content reasoning, broad calibration, and full learning remain unverified or incomplete. See [the original prototype README and exact limitations](docs/prototype-status.md) and [the six-format demo](docs/multidomain-acceptance.md).
+**This `main` branch intentionally contains no application implementation yet.** It is the authoritative design and engineering-setup baseline for a new build. The previous bounded *TrustChain AI* prototype and its tests, tickets, runtime dependencies, and historical planning reports are preserved on the [read-only reference branch `archive/trustchain-prototype-before-rebuild`](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild). They were removed from active `main` deliberately, not lost; see [fresh-start manifest](docs/fresh-start.md).
 
-Run the existing prototype on macOS with Python 3.9+, Swift, and its dependencies (the PDF extractor uses macOS PDFKit):
+The user-selected methodology discussions cover **DG-01 through DG-19 (19/19 documented)**. The separate canonical architecture review ledger remains **0/18 formally approved objectives**. Designs are not automatically validated technology choices, code, or passing tests.
+
+## Start here
+
+| Task | Read |
+| --- | --- |
+| Understand the product and its measurable objectives | [IDEA.md](IDEA.md), [OBJECTIVES.md](OBJECTIVES.md), [PROBLEM_STATEMENT.md](PROBLEM_STATEMENT.md) |
+| See the 19 methodologies and their six chapters | [TITANOX_DESIGN.md](TITANOX_DESIGN.md), [docs/design/](docs/design/) |
+| Understand constraints and approval status | [CONSTRAINTS.md](CONSTRAINTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PLANNING_PROFILE.md](PLANNING_PROFILE.md), [PROGRESS.md](PROGRESS.md) |
+| Follow project-specific agent instructions | [AGENTS.md](AGENTS.md), [GLOSSARY.md](GLOSSARY.md), [docs/agents/](docs/agents/) |
+| Understand what was removed and how to restore it | [docs/fresh-start.md](docs/fresh-start.md) |
+| Begin focused Matt Pocock preparation/grilling | [docs/handoff/pre-grilling-readiness.md](docs/handoff/pre-grilling-readiness.md) |
+
+## Existing checks
+
+The only active Python checks are for the **planning workflow**, not the future application:
 
 ```sh
-python3 -m pip install -r requirements.txt
-python3 -m trustchain.app --host 127.0.0.1 --port 8000 --db trustchain.sqlite3
+python3 scripts/check_planning.py
+python3 -m unittest discover -s scripts -p 'test_check_planning.py' -v
 ```
 
-Then open `http://127.0.0.1:8000`. The existing tests can be invoked with `python3 -m unittest discover -s tests -v`; do not assume they passed in your environment without running them. An optional Groq candidate provider uses server-side `.env` configuration; never commit secrets or claim provider outputs are independently verified.
+No application entry point, application dependencies, integration tests, API keys, or deployment instructions are provided until the new specification and implementation are approved. Existing tests have not been re-run by the GitHub-connected documentation session.
 
-## Product, architecture, and design
+## Next sequence
 
-| Question | Source |
-| --- | --- |
-| What must Titanox do? | [IDEA.md](IDEA.md), [OBJECTIVES.md](OBJECTIVES.md), [PROBLEM_STATEMENT.md](PROBLEM_STATEMENT.md) |
-| What are the 19 selected discussion methodologies? | [TITANOX_DESIGN.md](TITANOX_DESIGN.md) and [docs/design/](docs/design/) |
-| Which architecture is currently approved? | [ARCHITECTURE.md](ARCHITECTURE.md), [PROGRESS.md](PROGRESS.md), [PLANNING_PROFILE.md](PLANNING_PROFILE.md) |
-| What does the existing code actually do? | [Prototype record](docs/prototype-status.md), `trustchain/`, `tests/` |
-| How should an agent work here? | [AGENTS.md](AGENTS.md), [GLOSSARY.md](GLOSSARY.md), [docs/agents/](docs/agents/) |
-| Where are prior decisions and tracked work? | `docs/adr/` (carried-forward), `decisions/` (formal reviewed decisions), `.scratch/` (specs/tickets) |
-| How to start the next engineering discussion? | [Pre-grilling handoff](docs/handoff/pre-grilling-readiness.md) |
-
-## Current readiness
-
-The five-phase working discussion design records **DG-01–19 (19/19)**; the separate formal `OBJECTIVES.md` ledger still records **0/18 independently approved objective designs**. The recorded prototype is not evidence of full design implementation. This documentation branch prepares for `/grill-with-docs`, **not** for immediate application implementation or deployment.
-
-See [CONSTRAINTS.md](CONSTRAINTS.md) for project limits and [references/README.md](references/README.md) for source authority and version provenance.
+Verify that the desired Matt Pocock skills are installed in your coding agent. Start a focused `/grill-with-docs` session using the [handoff](docs/handoff/pre-grilling-readiness.md). Resolve the required architecture gates and obtain the necessary user approvals before `/to-spec`, `/to-tickets` and new application development.
