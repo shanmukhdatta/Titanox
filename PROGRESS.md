@@ -33,11 +33,10 @@ Overall: `NOT_STARTED` for **formal independent objective approvals**. Separate 
 
 No objective has started, and no research dispatch, independent review or final gate is claimed. Structural validator PASS is not design readiness.
 
-## Existing implementation inventory
+## Archived legacy prototype
 
-Main now preserves the pre-existing prototype and tests from integration/trustchain-ai at 596b133317cf4d095c504cddcd8359cf75bf3670. This does not change objective design status. Preflight must inspect existing implementation, tests, bounded calibration artifact and implementation tickets; do not overwrite them or assume they satisfy the objectives. Earlier preparation dataset gaps require re-evaluation against that artifact before claiming absence or adequacy.
-
+The earlier TrustChain AI implementation, runtime tests, bounded calibration and 17 legacy tickets were removed from active `main` for a fresh build. They are preserved at [archive/trustchain-prototype-before-rebuild](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild), based at merge commit `8b742ae27980576b4b6302df2cfac573cfbcb49e`. The archive is historical reference, **not active implementation evidence** for a new version. Read `docs/fresh-start.md`.
 
 ## Pre-grilling documentation preparation
 
-A documentation-only branch reorganizes all 19 methodology discussions, updates the agent/document authority pointers, and records the existing prototype/ticket status without changing any `OBJ-XX` status or approval manifest. Local Markdown prototype ticket checkboxes represent **recorded** previous progress, not newly re-run acceptance tests. See `docs/agents/legacy-ticket-inventory.md`. Until approved evidence is published under the canonical structure, all 18 objective rows above stay PENDING.
+The merged methodology preparation reorganized all 19 DG discussion designs. A subsequent fresh-start reset archived 69 obsolete-for-this-build files (including the previous app/tests/tickets/preparation snapshots) and retained the complete authoritative product/design/approval documents. The local Markdown issue-tracker configuration remains, but no new implementation tickets or app tests exist on `main`. Until real independent gate evidence is published under the canonical structure, all 18 objective rows above stay PENDING. See `docs/fresh-start.md` and the pre-grilling handoff.
