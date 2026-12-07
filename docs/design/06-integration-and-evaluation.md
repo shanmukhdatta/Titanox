@@ -1,5 +1,7 @@
 # Whole-system integration and evaluation
 
+> **Fresh-start note (8 December 2026):** Descriptions of “existing” packages, adapters, pipelines or tests inside the retained 2026 methodology discussion refer to the archived legacy proposal/prototype, **not to current implementation on `main`**. The active project intentionally has no app code; these methods are candidates pending independent review, feasibility tests, and approval. See [fresh-start manifest](../fresh-start.md).
+
 > **Working cross-phase design, not approved implementation.** Consult the canonical `OBJECTIVES.md` and `PLANNING_PROFILE.md` for formal scope and gates.
 
 ## Complete Titanox design — All five phases
