@@ -30,3 +30,5 @@ build/
 # Generated outputs / local scratch
 tmp/
 .cache/
+
+.titanox/

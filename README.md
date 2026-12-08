@@ -1,35 +1,51 @@
 # Titanox
 
-Titanox is a planned **private, source-grounded, self-auditing neuro-symbolic advisory workspace** for questions and decisions using user-supplied PDFs, DOCX, CSV, XLSX, PNG and JPEG files. The product intends to preserve provenance and reasoning traces, identify conflicts and missing information, verify rules, express uncertainty honestly, and evaluate later outcome feedback.
+A local workspace for checking decisions against records and rules. Titanox shows which source versions were selected, which evidence supported or opposed each fact, which rules passed, and where human review is still needed. It never executes the decision.
 
-## Clean implementation baseline
+## Start on your Mac
 
-**This `main` branch intentionally contains no application implementation yet.** It is the authoritative design and engineering-setup baseline for a new build. The previous bounded *TrustChain AI* prototype and its tests, tickets, runtime dependencies, and historical planning reports are preserved on the [read-only reference branch `archive/trustchain-prototype-before-rebuild`](https://github.com/shanmukhdatta/Titanox/tree/archive/trustchain-prototype-before-rebuild). They were removed from active `main` deliberately, not lost; see [fresh-start manifest](docs/fresh-start.md).
+Requires Python 3.11 or 3.12. This release runs on your machine and needs no account, API key or GPU.
 
-The user-selected methodology discussions cover **DG-01 through DG-19 (19/19 documented)**. The separate canonical architecture review ledger remains **0/18 formally approved objectives**. Designs are not automatically validated technology choices, code, or passing tests.
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python -m titanox
 
-## Start here
+Open **http://127.0.0.1:8765**. Start with a fictional **Training grant** or **Transmitter calibration** example, then create your own workspace. Try supporting, insufficient, failing, and conflicting records.
 
-| Task | Read |
-| --- | --- |
-| Understand the product and its measurable objectives | [IDEA.md](IDEA.md), [OBJECTIVES.md](OBJECTIVES.md), [PROBLEM_STATEMENT.md](PROBLEM_STATEMENT.md) |
-| See the 19 methodologies and their six chapters | [TITANOX_DESIGN.md](TITANOX_DESIGN.md), [docs/design/](docs/design/) |
-| Understand constraints and approval status | [CONSTRAINTS.md](CONSTRAINTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PLANNING_PROFILE.md](PLANNING_PROFILE.md), [PROGRESS.md](PROGRESS.md) |
-| Follow project-specific agent instructions | [AGENTS.md](AGENTS.md), [GLOSSARY.md](GLOSSARY.md), [docs/agents/](docs/agents/) |
-| Understand what was removed and how to restore it | [docs/fresh-start.md](docs/fresh-start.md) |
-| Begin focused Matt Pocock preparation/grilling | [docs/handoff/pre-grilling-readiness.md](docs/handoff/pre-grilling-readiness.md) |
+For OCR on images and scanned PDF pages, run **brew install tesseract poppler** if needed. On Debian/Ubuntu the corresponding packages are tesseract-ocr (English data) and poppler-utils. Text PDF, CSV, XLSX, DOCX and text input work without OCR. The database defaults to ~/.titanox/workspace.sqlite3; select a different file with the --db option.
 
-## Existing checks
+## First real case
 
-The only active Python checks are for the **planning workflow**, not the future application:
+1. Create a workspace. Import a case CSV with columns **field,value,unit**, e.g. **case.hours,93,h**.
+2. Save **RULE training: case.hours >= 80 h** as a plain-text file and upload it with the **Policy** role.
+3. Select both sources and evaluate. Open the rule check or citation to see where the result came from; export the decision as JSON or Markdown.
+4. For prose or OCR, use **Inspect → Review / map** to attest a typed statement against an exact citation, or explicitly mark a whole region nonmaterial. Unreviewed text in a selected evidence or policy source blocks a clean release.
+5. For later feedback, record a typed expected outcome and a field such as **case.actual** before evaluation. Later import an **Outcome** source containing **FACT case.actual = "compliant"** and compare it from decision history.
 
-```sh
-python3 scripts/check_planning.py
-python3 -m unittest discover -s scripts -p 'test_check_planning.py' -v
-```
+Use a case-specific key per subject, period and quantity. Titanox does not infer unit conversion, source authority, policy precedence, or whether two sources concern the same entity. [Full rule and runbook](docs/local-v1.md).
 
-No application entry point, application dependencies, integration tests, API keys, or deployment instructions are provided until the new specification and implementation are approved. Existing tests have not been re-run by the GitHub-connected documentation session.
+### Optional local AI
 
-## Next sequence
+An already-installed local Ollama model can propose fact or rule mappings for one region at a time. Start with **python -m titanox --ollama-model MODEL_NAME**. Model suggestions are off by default, use the local Ollama endpoint, and never enter a decision without explicit human review. The deterministic path doesn't need a model. Use a local model and keep Ollama cloud features off if your documents require offline processing.
 
-Verify that the desired Matt Pocock skills are installed in your coding agent. Start a focused `/grill-with-docs` session using the [handoff](docs/handoff/pre-grilling-readiness.md). Resolve the required architecture gates and obtain the necessary user approvals before `/to-spec`, `/to-tickets` and new application development.
+## Verification
+
+    python -m pip install -r requirements-dev.txt
+    python -m unittest discover -s tests -p 'test_*.py' -v
+    python scripts/check_planning.py
+    python -m unittest discover -s scripts -p 'test_check_planning.py' -v
+
+Optional real-browser test:
+
+    python -m pip install playwright
+    python -m playwright install chromium
+    python tests/browser_smoke.py
+
+Set TITANOX_TEST_CHROMIUM only to specify a known working executable.
+
+## Scope and safety
+
+This is the first runnable local release from the fresh scaffold, not the archived prototype. It covers local intake, source versioning, rule checks, evidence and outcome workflows, and explicitly abstains outside its supported rules. It is **single-user and loopback-only**. Don't expose its port, proxy it to a network, or use it as a multi-tenant service. It is not a calibrated confidence system, independent source authenticator, or autonomous decision-maker. OCR does not perform general chart, diagram or handwriting reasoning. No paid services or public deployment were configured.
+
+The product design and approval ledger remain separate: [Architecture](ARCHITECTURE.md), [objective register](OBJECTIVES.md), [status](PROGRESS.md), [design](TITANOX_DESIGN.md), [fresh-start history](docs/fresh-start.md). The formal ledger remains **0/18 independently approved**; local implementation tests do not confer approval or complete the larger research design.

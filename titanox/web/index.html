@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titanox · Evidence workspace</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<script defer src="/assets/app.js"></script>
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><span class="symbol" aria-hidden="true">T</span><div><strong>TITANOX</strong><span>Evidence workspace</span></div></div>
+  <div class="mast-right"><span class="private"><i></i> On this device</span><button id="help" class="quiet" type="button">Guide</button></div>
+</header>
+<main class="shell">
+  <aside class="sidebar">
+    <p class="eyebrow">WORKSPACE</p>
+    <div class="work-select"><select id="workspaces" aria-label="Workspace"></select><button id="new-workspace" class="icon" title="New workspace" aria-label="New workspace">+</button></div>
+    <div id="workspace-summary"><p class="muted">Create a private workspace or load a fictional example.</p></div>
+    <div id="sidebar-work" hidden>
+      <div class="sidebar-head"><h2>Sources</h2><button id="show-upload" class="small" aria-label="Add a source">＋ Add</button></div>
+      <p class="muted tiny">Pick one version per source for this decision.</p>
+      <div id="sources"></div>
+      <div class="sidebar-head gap"><h2>Decisions</h2><button id="show-audit" class="small">Audit</button></div>
+      <div id="history"></div>
+    </div>
+  </aside>
+  <section class="content">
+    <div id="message" class="notice" hidden role="status" aria-live="polite"></div>
+    <section id="welcome" class="welcome">
+      <div class="intro-text">
+        <p class="eyebrow">SOURCE-GROUNDED DECISIONS</p>
+        <h1>Show the evidence<br>behind your decision.</h1>
+        <p>Bring your records and rules into one private workspace. Titanox traces what supports the result, what conflicts, and what’s still missing.</p>
+        <button id="start" class="primary" type="button">Create workspace</button>
+      </div>
+      <div class="demo-box">
+        <p class="eyebrow">TRY A FICTIONAL CASE</p>
+        <h2>Inspect a decision in minutes.</h2>
+        <label for="demo-domain">Case</label>
+        <select id="demo-domain"><option value="capacity">Training grant</option><option value="calibration">Transmitter calibration</option></select>
+        <label for="demo-variant">Source material</label>
+        <select id="demo-variant"><option value="pass">Supporting records</option><option value="conflict">Conflicting records</option><option value="missing">Missing record</option><option value="fail">Requirement not met</option></select>
+        <button id="run-demo" class="secondary" type="button">Load and evaluate example</button>
+      </div>
+    </section>
+    <section id="work" hidden>
+      <div class="work-heading"><div><p class="eyebrow">DECISION DESK</p><h1 id="workspace-name"></h1></div><button id="reset-question" class="quiet">New decision</button></div>
+      <form id="decision-form" class="panel decision-form">
+        <label for="question">What do you want to verify?</label>
+        <textarea id="question" rows="3" maxlength="1600" placeholder="Does this case meet the selected policy?"></textarea>
+        <div class="field-row">
+          <div><label for="mode">Decision type</label><select id="mode"><option value="policy">Verify selected policy</option><option value="fact">Look up a grounded fact</option></select></div>
+          <div id="rule-fields"><label for="rules">Rule IDs <span class="muted">(optional)</span></label><input id="rules" placeholder="Use all detected rules"></div>
+          <div id="fact-fields" hidden><label for="fact-key">Fact key</label><input id="fact-key" placeholder="case.hours"></div>
+        </div>
+        <details id="forecast">
+          <summary>Record an expected outcome for later comparison</summary>
+          <div class="field-row">
+            <div><label for="outcome-key">Outcome field</label><input id="outcome-key" placeholder="case.actual"></div>
+            <div><label for="expected">Expected literal</label><input id="expected" placeholder='“compliant” as a quoted value'></div>
+          </div>
+        </details>
+        <div class="form-bottom"><span class="muted tiny" id="selection-count"></span><button class="primary" type="submit">Evaluate evidence</button></div>
+      </form>
+      <div id="result"></div>
+    </section>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon" type="button" aria-label="Close dialog">×</button></div>
+  <div id="dialog-notice" class="notice" hidden role="status" aria-live="polite"></div>
+  <div id="dialog-body"></div>
+</dialog>
+<template id="guide-template">
+  <p>Titanox checks claims against the selected versions. Results are advisory. They do not authenticate documents or execute actions.</p>
+  <h3>1 · Import a source</h3><p>Add a CSV, XLSX, PDF, DOCX, PNG, JPEG, or text file. Spreadsheet fact columns are <code>field,value,unit</code>. A typed line in a text source can be <code>FACT case.hours = 93 h</code>.</p>
+  <h3>2 · Write or review the policy</h3><p>Use a policy file containing one complete rule per line, e.g. <code>RULE training: case.hours &gt;= 80 h</code>. It also supports AND, OR, NOT, parentheses, dates, and UNLESS. For normal prose and OCR, inspect every region and either map it to a typed statement or mark it nonmaterial.</p>
+  <h3>3 · Evaluate and inspect</h3><p>Select one version per source, then evaluate. The audit links rule checks to the exact evidence, and it keeps unresolved facts and contradictory sources visible. Continuing a decision creates a new record.</p>
+  <h3>4 · Record what happened</h3><p>Enter a typed expected outcome before evaluation. Later upload a result record using the outcome role and record a comparison. No result automatically changes a rule.</p>
+</template>
+</body>
+</html>
